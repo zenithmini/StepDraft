@@ -3,23 +3,29 @@ StepDraft AI  ｜  Windows 與 macOS 使用指南
 先用隨附的 MP-120 範例做一次完整測試。沒有任何公司帳號也可練習出圖、核准樣式及匯出筆記。
 請依 Windows快速開始.txt 或 Mac快速開始.txt 安裝原生 Python 3.15（亦支援 3.12 至 3.14），將整個 ZIP 解壓縮至本機可寫入的資料夾。首次啟動需連網下載 CAD 套件。
 
-一、選擇連線方式
+一、用公司訂閱登入 ChatGPT 或 Grok（Windows、Mac）
 
-有公司網頁版 GPT 或 Grok 帳號
-請雙擊 start_windows.bat（Windows）或 start_mac.command（Mac）。進入「製圖學習 → 雲端複核」，選「手動複製至公司聊天視窗」。核對內容後按「複製摘要」，貼到公司允許使用的對話。將確認適用的建議貼回「參考圖與樣式 → 複核筆記」。此方式沒有自動連線。請勿貼上登入密碼、Cookie 或個人金鑰。
-
-Windows 目前提供上述手動摘要方式，可接續閱讀第二節。以下官方 CLI、OpenBot 代理和 API 連線設定適用於 Mac。
-
-公司允許使用官方命令列工具
-先安裝對應工具，再雙擊 connect_ai.command。選 1 或 2 後請依官方登入畫面操作，確認使用正確的公司工作區。登入完成會自動啟動 StepDraft 網頁。到「製圖學習 → 雲端複核」，確認使用的服務和全文後才勾選同意並按「送出複核」。選擇或登入服務本身不會送出 CAD 摘要。
-  1  GPT 需公司帳號有 Codex 存取權及可用額度。若已使用 Homebrew，可執行 brew install --cask codex 安裝官方 Codex。
+1. 雙擊 start_windows.bat（Windows）或 start_mac.command（Mac）。點網頁右上角的 ChatGPT 或 Grok，開啟「AI 帳號」。在「製圖學習 → 雲端複核」也可按「管理 AI 帳號」。
+2. 請先確認公司方案允許使用相應的官方命令列工具（CLI）及其額度。顯示「未安裝」時，按「安裝說明」，依作業系統安裝要用的工具，再按「重新檢查」。每台電腦分別安裝及登入，無須提供 API 金鑰。
+   • ChatGPT 使用 OpenAI Codex CLI。Mac 已使用 Homebrew 時可執行 brew install --cask codex。Windows 請用原生 codex.exe。
      https://developers.openai.com/codex/cli/
      https://developers.openai.com/codex/auth/
-  2  Grok 需公司帳號可登入官方 Grok CLI。請依官方 Grok Build 說明安裝。其他同名軟體或公司自建的 Grok 聊天機器人可能無法直接使用。
+   • Grok 使用 xAI Grok Build CLI。請安裝支援 grok whoami 的最新版，Windows 請用原生 grok.exe。內部 Grok Bot 可能沒有 Grok Build 使用權。
      https://docs.grok.com/build/overview
-     https://docs.grok.com/build/cli/headless-scripting
+     https://docs.grok.com/build/enterprise#authentication
+3. 在要用的服務旁按「登入」，在官方網頁以公司帳號完成授權，核對帳號與工作區。只在官方登入頁或公司指定的單一登入頁輸入帳密。請勿把密碼、Cookie、授權連結或金鑰貼進 StepDraft。需要中止時回到 StepDraft 按「取消登入」。
+4. 「已登入」表示官方工具已確認本機登入。若要驗證服務能否回覆，按「連線測試 → 確認測試」。測試只傳送「請只回覆 OK。」，不包含圖檔、摘要或筆記。測試和複核都可能使用公司訂閱額度。「已連線」表示最近一次測試或複核成功，後續可用額度以服務端為準。
+5. 開啟「製圖學習 → 雲端複核」，選擇「ChatGPT · Codex」或「Grok · Grok Build」。逐次核對摘要、筆記、接收服務及公司授權，勾選同意後按「送出複核」。開啟頁面、登入及「重新檢查」都不會送出製圖摘要。
+6. 登入狀態可跨次啟動保留。若要換帳號或結束共用電腦上的工作，點網頁右上角，在該服務按「登出 → 確認登出」，確認回到「未登入」。此操作針對本機 StepDraft 的該服務。共用電腦上還請另行登出瀏覽器中的公司帳號。
 
-新登入使用 StepDraft 的專用命令列設定目錄。之後可用 start_mac.command，在「雲端複核」手動切換兩個已登入的服務。若無法登入，請向公司 IT 確認 CLI 版本、政策與存取權。若只開放聊天網頁，可使用手動流程。請勿解除公司管理限制。程式偵測到 CLI 只代表工具已安裝。送出範例取得回覆才算完成連線測試。
+無法登入時
+• 若瀏覽器未自動開啟 StepDraft，或自行執行 app.py，請複製終端機顯示的完整本機網址，包含 #pdm= 後方代碼。服務重新啟動後須改用新網址。請勿分享或截圖。
+• 若安裝後仍顯示「未安裝」，請重新啟動 StepDraft。Windows 需安裝可直接執行的 .exe，僅在 WSL 安裝或只有 .cmd、.ps1 啟動檔時可能找不到工具。
+• 若狀態為「待確認」或「異常」，先看服務下方的說明，再按「重新檢查」。若已登入卻無法複核，請確認網路、工具版本、公司授權及可用額度。遇到受管理的設定或資料夾權限問題，請洽資訊人員，保留公司安全限制。
+• 公司只提供聊天網頁時，請在「製圖學習 → 雲端複核」選「手動複製至公司聊天視窗」，核對內容後按「複製摘要」，貼到公司核准的對話。將確認適用的建議貼回「參考圖與樣式 → 複核筆記」。
+
+其他連線方式（Mac 選用）
+雙擊 connect_ai.command 可沿用終端機選單。選 1 或 2 分別登入 Codex 或 Grok，選 3 至 5 可依公司設定連接 OpenBot 或 API。
 
 公司已經有 OpenBot
   3  可用 OpenBot 的 MCP 介面委派給公司指定的 GPT 或 Grok 代理。只需在選用這條路徑時安裝或連線 OpenBot。
@@ -47,9 +53,9 @@ Windows 目前提供上述手動摘要方式，可接續閱讀第二節。以下
 
 三、資料與使用限制
 
-• 原始 STEP、DWG、DXF 由本機處理。StepDraft 不將 CAD 檔當成雲端附件。預設提示僅含類型、孔數、圖面設定和參考圖統計。這些資訊仍可能敏感。自主加入的筆記或改寫的文字也會送出，請逐次確認。CLI 或代理可能另加自己的系統設定、工具上下文及工作階段紀錄。Grok CLI 的文字可能出現在本機程序清單，並保留工作階段。請只使用公司准許的設備與服務。
+• 原始 STEP、DWG、DXF 由本機處理。StepDraft 不將 CAD 檔當成雲端附件。預設提示僅含類型、孔數、圖面設定和參考圖統計。這些資訊仍可能敏感。自主加入的筆記或改寫的文字也會送出，請逐次確認。CLI 或代理可能另加自己的系統設定、工具上下文及工作階段紀錄。Grok Build 可能在本機保留對話紀錄。請只使用公司准許的設備與服務。
 • 一般筆記和樣式存於 Windows 的 %LOCALAPPDATA%\StepDraft\examples.sqlite3 或 Mac 的 ~/Library/Application Support/StepDraft/examples.sqlite3，未另外加密。關閉終端機後可備份資料庫。已匯出的檔案、服務方紀錄及備份不會因移除本機範例而同步刪除。下載檔和資料庫請避免未授權的雲端同步。
-• 官方 CLI 會管理各自的登入狀態。專用設定位置為 ~/.stepdraft/cli/codex 與 ~/.stepdraft/cli/grok。停用存取請依官方帳號管理方式撤銷工作階段，OpenBot 需另行撤銷 MCP 金鑰。
+• 官方 CLI 會管理各自的登入狀態。專用設定目錄位於 Mac 的 ~/.stepdraft/cli 或 Windows 的 %USERPROFILE%\.stepdraft\cli，依 codex、grok 分開。請勿將這些目錄複製、同步或提交至 GitHub。停用存取請依官方帳號管理方式撤銷工作階段，OpenBot 需另行撤銷 MCP 金鑰。
 • 雲端僅看文字摘要，無法核對圖面幾何。實際尺寸由本機 CAD 計算。採用 JIS 常用規則，並未完成所有 JIS 條文審核。下單前請由工程人員確認圖面、基準、尺寸、公差、材質與製程要求。
 • train_windows.bat 和 train_mac.command 只用合成件重訓本機外形分類器。上面的學習流程會更新本機範例，只有主動勾選時才會把過去筆記放入該次提示。程式不會更新 GPT 或 Grok 的模型權重，也不會自動上傳資料集。
-• 已在 Linux 測試圖檔轉換、範圖、核准紀錄和匯出，雲端介面以模擬回覆測試。尚未在實體 Mac、公司帳號或實際 OpenBot 主機驗證。
+• 已在 Linux 測試圖檔轉換、範圖、核准紀錄和匯出，帳號流程與雲端複核以模擬回覆測試。公司帳號、單一登入、實際額度及 OpenBot 主機仍須在公司環境驗證。

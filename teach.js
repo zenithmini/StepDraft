@@ -9,10 +9,14 @@ const teaching = (() => {
     $('teach-msg').textContent=text;
     $('teach-msg').classList.toggle('bad',bad);
   };
+  function available(provider){
+    const connection=library?.connection;
+    if(provider==='manual'||!connection?.methods?.includes(provider))return false;
+    return !['codex','grok'].includes(provider)||aiAccounts.connected(connection.accounts?.[provider]?.state);
+  }
   function ready(){
     const provider=$('provider').value;
-    const configured=library?.connection.methods.includes(provider);
-    $('send-review').disabled=working || !configured || !$('consent').checked || !$('prompt').value.trim();
+    $('send-review').disabled=working || !available(provider) || !$('consent').checked || !$('prompt').value.trim();
   }
   function busy(value){
     working=value;
@@ -66,6 +70,7 @@ const teaching = (() => {
   };
   function showRecords(result){
     library=result;
+    setConnection(result.connection,!opened);
     $('active-profile').textContent=partName()+'  ·  '+styleText(library.style)+'  ·  '+
       (library.total?library.votes+' / '+library.total+' 筆樣式':'預設樣式');
     $('library-count').textContent='已核准 ('+library.records.length+')';
@@ -155,20 +160,36 @@ const teaching = (() => {
     changed=true;$('rule').value='';resetStyle();buildPrompt();page('history');
     announce('已存到本機。關閉面板後會依目前樣式重新出圖。');
   });
+  function setConnection(connection,initial=false){
+    if(!library)return;
+    library.connection=connection;
+    const select=$('provider'),previous=select.value;
+    for(const option of select.options){
+      option.hidden=option.value!=='manual'&&!available(option.value);
+      option.disabled=option.hidden;
+    }
+    const choice=initial?connection?.preferred:previous;
+    select.value=available(choice)?choice:'manual';
+    if(initial||select.value!==previous)method();
+    else ready();
+  }
+  window.addEventListener('stepdraft:connection',event=>setConnection(event.detail));
+  $('manage-ai').onclick=()=>{
+    $('consent').checked=false;ready();
+    aiAccounts.open();
+  };
   function method(){
     const provider=$('provider').value;
-    const known=library?.connection.methods.includes(provider);
-    const setup='Mac 可先執行 connect_ai.command，設定後使用新開啟的網頁。';
     const notes={
-      manual:'只有網頁訂閱也可試用。複製下方摘要至公司核准的聊天視窗，再把採納的建議貼到「參考圖與樣式」的複核筆記。',
-      codex:'沿用 StepDraft 專用的 Codex 登入。公司須開放 Codex。偵測到 CLI 不代表已登入。',
-      grok:'公司須開放官方 Grok CLI。提示會留在 Grok 紀錄，也可能出現在本機程序列表。',
+      manual:'複製摘要至公司核准的聊天視窗，再把建議貼到「參考圖與樣式」的複核筆記。要直接送出，請在「管理 AI 帳號」登入，再選擇服務。',
+      codex:'使用 StepDraft 專用的 Codex 登入。公司須開放 Codex，複核會使用 ChatGPT 帳號的 Codex 額度。',
+      grok:'公司須開放 Grok Build。複核會使用帳號額度，文字可能保留在本機工作階段紀錄。',
       openbot:'送至終端機設定的 OpenBot 代理，可能保留紀錄並呼叫其他工具。請使用專屬的受限代理。',
       openai:'僅使用公司授權的 OpenAI API 模型，與聊天訂閱分開計費。',
       xai:'僅使用公司授權的 Grok API 模型，與聊天訂閱分開計費。'
     };
-    $('provider-help').textContent=notes[provider]+(provider==='manual'||known?'':setup);
-    $('consent-row').hidden=!known;
+    $('provider-help').textContent=notes[provider];
+    $('consent-row').hidden=!available(provider);
     $('send-review').hidden=provider==='manual';
     $('consent').checked=false;ready();
   }
@@ -203,18 +224,19 @@ const teaching = (() => {
     catch(e){$('prompt').select();announce('請按 Ctrl+C（Mac 用 ⌘C）複製選取的文字。');}
   };
   $('send-review').onclick=()=>{
-    if(!$('consent').checked||working)return;
     const provider=$('provider').value;
+    if(!$('consent').checked||working||!available(provider)||!$('prompt').value.trim())return;
+    const label=$('provider').selectedOptions[0].textContent;
     const payload={provider,prompt:$('prompt').value,confirmed:true};
     $('consent').checked=false;
     $('answer-box').hidden=true;
     job('正在等待雲端建議，請勿重複送出…',async()=>{
       const result=await post('review',payload);
       $('answer').textContent=result.answer;$('answer-box').hidden=false;
-      $('answer-label').textContent=$('provider').selectedOptions[0].textContent+' 的建議';
+      $('answer-label').textContent=label+' 的建議';
       $('answer-box').scrollIntoView({block:'nearest'});
       announce('請由工程人員複核。尚未儲存建議或修改圖面。');
-    });
+    }).finally(aiAccounts.sync);
   };
   $('use-answer').onclick=()=>{
     if($('rule').value&&!confirm('要用建議取代尚未儲存的筆記嗎？'))return;
@@ -224,18 +246,12 @@ const teaching = (() => {
   };
   $('teach').onclick=()=>{
     studio.showModal();$('consent').checked=false;ready();
-    if(opened)return;
+    if(opened)return aiAccounts.sync();
     job('讀取本機紀錄…',async()=>{
       showRecords(await post('list',{family:drawing.family}));
       opened=true;
       resetStyle();page('learn');
-      const manualOnly=library.connection.manual_only;
-      for(const option of $('provider').options){
-        option.hidden=!!manualOnly && option.value!=='manual';
-        option.disabled=option.hidden;
-      }
-      $('provider').value=manualOnly?'manual':library.connection.preferred;
-      $('include-notes').checked=false;method();buildPrompt();
+      $('include-notes').checked=false;buildPrompt();
     });
   };
   $('dismiss').onclick=()=>studio.close();

@@ -49,18 +49,20 @@ class WindowsRuntimeTests(unittest.TestCase):
             with patch.object(Path, "cwd", return_value=folder):
                 self.assertIsNone(libredwg_tools.locate("dwg2dxf"))
 
-    def test_windows_disables_posix_vendor_login_and_processes(self):
-        with patch.object(cli_review, "sys", WINDOWS), patch.object(cloud, "sys", WINDOWS), \
-                patch("subprocess.Popen") as spawn:
+    def test_windows_uses_native_cli_and_private_profile(self):
+        with (patch.object(cli_review, "sys", WINDOWS),
+              patch.object(Path, "home", return_value=self.root),
+              patch.object(cli_review.cli_platform, "windows_find", return_value="native.exe"),
+              patch.dict(os.environ, OPENAI_API_KEY="placeholder", XAI_API_KEY="placeholder"),
+              patch("subprocess.Popen") as spawn):
             self.assertEqual(cloud.Review().status()["methods"], [])
-            self.assertTrue(cloud.Review().status()["manual_only"])
-            with self.assertRaisesRegex(ValueError, "Windows"):
-                cloud.Review().setup()
             for provider in ("codex", "grok"):
-                with self.assertRaisesRegex(ValueError, "Windows"):
-                    cli_review.login(provider)
-                with self.assertRaisesRegex(ValueError, "Windows"):
-                    cli_review.ask(provider, "summary")
+                executable, env = cli_review._setup(provider)
+                self.assertEqual(executable, "native.exe")
+                expected = self.root / ".stepdraft" / "cli" / provider
+                self.assertEqual(Path(env["USERPROFILE"]), expected)
+                self.assertEqual(Path(env[provider.upper()+"_HOME"]), expected / ("." + provider))
+                self.assertNotIn("placeholder", env.values())
             spawn.assert_not_called()
 
     def test_worker_environment_retains_system_paths_without_credentials(self):

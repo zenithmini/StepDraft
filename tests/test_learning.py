@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import sleep
 import unittest
 from unittest.mock import patch
 
@@ -83,7 +84,14 @@ class Boundary(unittest.TestCase):
         self.thread.start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        self.enterContext(patch.object(cloud.cli_review,"available",return_value=True))
+        self.enterContext(patch.object(cloud.cli_review,"auth_status",return_value="signed_in"))
+        self.addCleanup(self.server.review.close)
+        self.server.review.auth("status", {})
+        for _ in range(100):
+            if len(self.server.review.status()["methods"]) == 2:
+                break
+            sleep(0.01)
+        self.assertEqual(self.server.review.status()["methods"], ["codex", "grok"])
 
     def send(self, data, **kw):
         client=HTTPConnection("127.0.0.1",self.port,timeout=5)

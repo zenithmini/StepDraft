@@ -1,0 +1,62 @@
+header .actions {margin-left:auto}
+#auth-open {gap:11px;border:1px solid #bed1d1;padding:8px 10px 8px 13px;font-size:13px}
+#auth-open:hover {background:#f4faf9;border-color:#8cbbb5}
+#auth-open svg {width:16px;color:var(--sub)}
+.auth-badge {display:inline-flex;align-items:center;gap:6px}
+:where(.auth-account,#auth-open .auth-badge) {--dot:#85989d;--label:var(--sub);--tint:#eff3f4}
+.auth-badge::before {content:"";width:8px;height:8px;background:var(--dot);border-radius:50%;flex:none}
+.auth-badge span {font-size:12px;color:var(--label)}
+#auth-badge-grok {border-left:1px solid var(--line);padding-left:11px}
+[data-state=signed_in] {--dot:#3276bb;--label:#245f99;--tint:#eaf4ff}
+[data-state=verified] {--dot:#008272;--label:var(--teal);--tint:var(--wash)}
+[data-state=error] {--dot:#bf4b34;--label:#993e2e;--tint:#fdf0ed}
+:is([data-state=checking],[data-state=signing_in],[data-state=signing_out],[data-state=testing]) {--dot:#bc760c;--label:#85520a;--tint:#fff5df}
+#auth-dialog {width:min(510px,94vw);max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+#auth-dialog h2 {font-size:20px}
+#auth-dialog p {font-size:13px;line-height:1.65;color:var(--sub);overflow-wrap:anywhere;margin-top:7px}
+#auth-dialog p:empty {display:none}
+#auth-accounts {margin:17px 0;display:grid;gap:12px}
+.auth-account {border:1px solid var(--line);border-radius:11px;padding:16px}
+.auth-heading,.auth-actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.auth-heading {justify-content:space-between}
+.auth-heading h3 {font-size:15px;margin:0}
+.auth-heading .auth-badge {background:var(--tint);color:var(--label);padding:3px 9px;border-radius:15px;font-size:12px;font-weight:600}
+.auth-actions {justify-content:flex-end;margin-top:12px}
+.auth-actions:not(:has(:not([hidden]))) {display:none}
+.auth-actions :is(button,a) {font-size:13px;border:1px solid #bed1d1;color:#155451;padding:7px 12px;gap:4px}
+.auth-actions :is([data-action=login],[data-action=install],[data-action=confirm]) {background:var(--teal);color:white;border-color:var(--teal)}
+.auth-actions :is([data-action=login],[data-action=install],[data-action=confirm]):hover {background:#005952}
+.auth-actions [data-action=refresh] {color:var(--sub);border-color:transparent;margin-right:auto;padding-inline:5px}
+.auth-actions button:disabled {opacity:.5}
+#auth-dialog .auth-question {padding:10px 12px;background:#f0f7f6;border-radius:7px;color:#14514d}
+#auth-dialog #auth-error {color:#993e2e}
+#auth-dialog .auth-note {font-size:12px}
+#manage-ai {font-size:13px;color:var(--teal)}
+@media(max-width:1110px) {
+  header .subtitle {display:none}
+}
+@media(max-width:940px) {
+  header,header .actions {gap:6px}
+  #help span {display:none}
+}
+@media(min-width:801px) and (max-width:880px), (max-width:470px) {
+  #auth-open {padding-block:4px}
+  #auth-open .auth-badge {display:grid;grid-template-columns:auto auto;row-gap:1px;line-height:1.35}
+  .auth-badge span {grid-column:2}
+}
+@media(max-width:800px) {
+  header {height:auto;display:grid;grid-template-columns:1fr auto;gap:5px;padding-block:8px}
+  header .actions {grid-column:1/-1;grid-row:2;margin:0;justify-content:space-between}
+  #auth-open {grid-row:1;grid-column:2}
+  #help span {display:inline}
+}
+@media(max-width:500px) {
+  #auth-dialog {padding:16px}
+  .auth-account {padding:12px}
+  .auth-actions :is(button,a) {padding:9px}
+  #auth-open {font-size:12px;gap:7px;padding-inline:9px}
+  #auth-badge-grok {padding-left:8px}
+}
+@media(max-width:380px) {
+  #help span {display:none}
+}

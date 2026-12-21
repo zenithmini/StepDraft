@@ -99,6 +99,8 @@ def serve(connect=False, portal=None):
             server.serve_forever()
         except KeyboardInterrupt:
             print("已停止本機服務。")
+        finally:
+            review.close()
 
 
 def experiment():

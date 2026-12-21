@@ -6,6 +6,7 @@ import re
 import sys
 from threading import Lock
 
+from accounts import Accounts
 import cli_review
 import openbot_mcp
 
@@ -49,12 +50,13 @@ def api_review(provider, model, key, prompt):
 class Review:
     def __init__(self):
         self.lock = Lock()
+        self.accounts = Accounts(self.lock)
         self.extra = None
         self.preferred = "manual"
 
     def setup(self):
         if sys.platform == "win32":
-            raise ValueError("Windows 請在「雲端複核」手動複製摘要。")
+            raise ValueError("Windows 請從 StepDraft 網頁右上角登入 AI 帳號。")
         if not sys.stdin.isatty():
             raise ValueError("請從本機終端機執行 connect_ai.command。")
         print("""
@@ -93,11 +95,14 @@ class Review:
             raise ValueError("請選擇 0 至 5。")
 
     def status(self):
-        methods = [p for p in ("codex", "grok") if cli_review.available(p)]
-        if self.extra:
-            methods.append(self.extra[0])
-        return {"methods":methods, "preferred":self.preferred,
-                "manual_only":sys.platform == "win32" and not methods}
+        return self.accounts.snapshot(self.preferred, self.extra[0] if self.extra else None)
+
+    def auth(self, operation, data):
+        self.accounts.action(operation, data)
+        return self.status()
+
+    def close(self):
+        self.accounts.close()
 
     def ask(self, data):
         provider, prompt = data.get("provider"), data.get("prompt")
@@ -109,7 +114,7 @@ class Review:
             raise ValueError("上一則請求仍在等待回應，請稍後再試。")
         try:
             if provider in ("grok", "codex"):
-                answer = cli_review.ask(provider, prompt)
+                answer = self.accounts.review(provider, prompt)
             elif provider == "openbot":
                 answer = openbot_mcp.ask(*self.extra[1], prompt)
             else:

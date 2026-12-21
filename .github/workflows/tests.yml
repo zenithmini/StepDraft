@@ -41,7 +41,7 @@ jobs:
           check-latest: true
 
       - name: Test the app and PDM client without CAD packages
-        run: python -m unittest tests.test_bootstrap tests.test_trial_launcher tests.test_cad_runtime tests.test_pdm tests.test_pdm_client tests.test_cli_review tests.test_openbot_mcp -v
+        run: python -m unittest tests.test_bootstrap tests.test_trial_launcher tests.test_cad_runtime tests.test_pdm tests.test_pdm_client tests.test_cli_review tests.test_cli_platform tests.test_accounts tests.test_openbot_mcp -v
 
       - name: Install and convert the demo STEP using the Windows launcher
         if: runner.os == 'Windows'

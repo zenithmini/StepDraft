@@ -6,6 +6,8 @@ StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視
 
 ![StepDraft 使用合成板件 MP-120 顯示 7 個孔位、三視圖和孔位表](docs/stepdraft.png)
 
+上圖使用隨附範例零件及模擬帳號狀態。
+
 ## 第一次試用
 
 使用 GitHub 的 **Code → Download ZIP**，將檔案全部解壓縮到本機可寫入的資料夾。建議安裝 [Python 3.15 最新穩定修補版](https://www.python.org/downloads/)（一般 64 位元版），依作業系統雙擊下列檔案。舊版使用者可繼續使用 Python 3.12 至 3.14。首次啟動會下載 CAD 套件，請將新版解壓縮到新的資料夾並保留舊版工作檔。用戶端只監聽本機，出圖不需雲端 AI 或 API 金鑰。
@@ -15,9 +17,20 @@ StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視
 |本機出圖、學習尺寸樣式|`start_windows.bat`|`start_mac.command`|
 |PDM 示範或正式連線|`connect_pdm.bat`|`connect_pdm.command`|
 |用 300 件合成零件試訓練外形分類器|`train_windows.bat`|`train_mac.command`|
-|用公司核准的 AI 複核文字摘要|手動複製摘要|手動複製或選用 `connect_ai.command`|
+|管理 ChatGPT、Grok 公司帳號|`start_windows.bat` → 網頁右上角|`start_mac.command` → 網頁右上角|
 
 先核對隨附的 [MP-120](examples/MP-120/MP-120.pdf) 是否為 120 × 80 × 16 mm、7 個孔位。下載後請保留原始 STEP 及複核所需的圖面，按 Ctrl+C 停止本機服務。公司若限制未簽署腳本，請由資訊人員檢查來源與部署。
+
+## 登入公司 ChatGPT 或 Grok
+
+1. 點網頁右上角的 **ChatGPT 或 Grok**。若顯示「未安裝」，按「安裝說明」，依作業系統安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Grok Build CLI](https://docs.grok.com/build/overview)，再按「重新檢查」。
+2. 在要用的服務旁按「登入」，於官方網頁選擇公司帳號並授權。這條登入流程無須 API 金鑰。公司須開放對應工具並提供可用額度。若公司只提供聊天網頁，可在「製圖學習 → 雲端複核」選擇手動複製摘要。
+3. **已登入**表示官方工具已確認本機登入。按「連線測試 → 確認測試」會送出「請只回覆 OK。」，可能使用訂閱額度，不含圖檔或摘要。**已連線**表示最近一次測試或複核成功。
+4. 在「製圖學習 → 雲端複核」選擇服務，核對文字並勾選同意後按「送出複核」。若要切換帳號，回到右上角，在該服務按「登出 → 確認登出」後重新登入。
+
+若瀏覽器未自動開啟，或自行執行 `app.py`，請使用終端機顯示的完整網址。網址包含本機工作階段代碼，請勿分享或截圖。
+
+![AI 帳號管理示範，模擬 ChatGPT 已連線、Grok 未登入](docs/accounts.png)
 
 ## CP-PDM 發行圖配對
 

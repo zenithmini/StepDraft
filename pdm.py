@@ -145,7 +145,7 @@ class Portal:
             from pdm_demo import DemoClient
             client = DemoClient()
         self.client = client
-        self.session = "" if self.demo else secrets.token_urlsafe(32)
+        self.session = secrets.token_urlsafe(32)
         self.pairs = {}
         self.models = {}
         self.lock = threading.Lock()

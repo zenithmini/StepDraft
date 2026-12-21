@@ -71,6 +71,7 @@ class Service(BaseHTTPRequestHandler):
             self.send_header("Cache-Control","no-store")
             self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
             self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Referrer-Policy","no-referrer")
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -87,7 +88,7 @@ class Service(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route in ("/","/index.html"):
             return self.respond((ROOT/"index.html").read_bytes(),mime="text/html; charset=utf-8")
-        if route in ("/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js"):
+        if route in ("/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
         if route=="/api/sample":
@@ -120,6 +121,11 @@ class Service(BaseHTTPRequestHandler):
                 self.headers.get("X-PDM-Session", "").encode(), portal.session.encode()):
             return self.respond({"error":"此分頁未連接本機工作階段，請使用終端機顯示的完整網址。"},403)
         action = url.path.removeprefix("/ai/")
+        if action.startswith("auth/"):
+            if not portal or not portal.session:
+                return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
+            if url.query or self.headers.get_content_type() != "application/json":
+                return self.respond({"error":"無效的帳號操作。"},400)
         limit = MAX_BYTES if action == "reference" else 32_768
         length = self.headers.get("Content-Length","")
         if not length.isdecimal() or len(length)>10 or not 0<int(length)<=limit:
@@ -140,6 +146,8 @@ class Service(BaseHTTPRequestHandler):
             data = json.loads(payload)
             if not isinstance(data,dict):
                 return self.respond({"error":"無效的參數。"},400)
+            if action.startswith("auth/"):
+                return self.respond(self.server.review.auth(action.removeprefix("auth/"), data))
             if action.startswith("pdm/") and portal:
                 operation = action.split("/",1)[1]
                 if not CAPACITY.acquire(blocking=False):
@@ -228,8 +236,11 @@ if __name__ == "__main__":
         server.review = Review()
         server.portal = pdm.Portal()
         server.sample = None
-        print(f"StepDraft  http://{opts.host}:{opts.port}/",flush=True)
+        print("以下網址僅供本機使用，請勿分享或截圖。")
+        print(f"StepDraft  http://{opts.host}:{server.server_port}/#pdm={server.portal.session}",flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            server.review.close()

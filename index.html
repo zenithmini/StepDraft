@@ -231,6 +231,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 </style>
 <link rel="stylesheet" href="/teach.css">
 <link rel="stylesheet" href="/pdm.css">
+<link rel="stylesheet" href="/auth.css">
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
@@ -271,6 +272,12 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <button id="teach" disabled aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v6q6 5 12 0v-6M22 8v7"/></svg>製圖學習</button>
     <button id="help" aria-label="操作說明"><svg aria-hidden="true"><use href="#i-help"/></svg><span>操作說明</span></button>
   </div>
+  <button id="auth-open" aria-haspopup="dialog" aria-controls="auth-dialog">
+    <span class="visually-hidden">AI 帳號</span>
+    <span class="auth-badge" id="auth-badge-codex">ChatGPT <span>檢查中</span></span>
+    <span class="auth-badge" id="auth-badge-grok">Grok <span>檢查中</span></span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
 </header>
 <main>
   <div class="sidebar">
@@ -351,6 +358,33 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   </article>
 </main>
 <div id="overlay" hidden>放開以匯入 STEP 檔</div>
+<dialog id="auth-dialog" aria-labelledby="auth-title">
+  <div class="dialog-head">
+    <h2 id="auth-title">AI 帳號</h2>
+    <button id="auth-close" aria-label="關閉 AI 帳號"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <p>點「登入」後，在官方網頁使用公司帳號授權。訂閱須包含對應的命令列工具使用權限。</p>
+  <div id="auth-accounts"></div>
+  <p id="auth-error" role="alert"></p>
+  <p class="auth-note">「已登入」表示本機已有登入紀錄。「已連線」表示最近一次測試或複核成功。檢查登入狀態不會送出圖檔或摘要。</p>
+</dialog>
+<template id="auth-template">
+  <div class="auth-account" role="group">
+    <div class="auth-heading"><h3></h3><span class="auth-badge" role="status"></span></div>
+    <p class="auth-message" aria-live="polite"></p>
+    <p class="auth-question"></p>
+    <div class="auth-actions">
+      <button data-action="refresh">重新檢查</button>
+      <a data-action="install" target="_blank" rel="noopener noreferrer">安裝說明 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 18 6M8 6h10v10"/></svg></a>
+      <button data-action="login">登入</button>
+      <button data-action="cancel">取消登入</button>
+      <button data-action="test">連線測試</button>
+      <button data-action="logout">登出</button>
+      <button data-action="back">取消</button>
+      <button data-action="confirm"></button>
+    </div>
+  </div>
+</template>
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="dialog-head"><h2 id="guide-title">操作說明</h2><button id="close" aria-label="關閉說明"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <dl>
@@ -360,7 +394,8 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <dt>讀取 JIS 標註</dt><dd>4×⌀9 表示四個直徑 9 mm 的孔。2×⌀6 ↧10 表示兩個直徑 6 mm、深 10 mm 的盲孔。⌴ 表示平底沉孔，括號中的值為參考尺寸。請核對孔表及模型。</dd>
     <dt>切換圖層</dt><dd>點「圖層」可逐層檢查線型、線寬和標註。「只看輪廓」僅顯示三視圖的外形線。「全部顯示」會復原預覽。下載的 CAD 檔保留所有圖層。</dd>
     <dt>PDM 資料庫</dt><dd>登入 CP-PDM 請在 Windows 執行 connect_pdm.bat，在 Mac 執行 connect_pdm.command。先掃描最新發行版，再選擇同專案、圖號、版次的配對。核准後，已確認的尺寸樣式才會計入本機同類出圖。一般啟動僅顯示隔離的示範資料。</dd>
-    <dt>製圖學習</dt><dd>讀取本機 DWG 或 DXF，核准同類尺寸字高、圖層色號和複核筆記。「雲端複核」可手動複製摘要至公司核准的服務。Mac 也可用 connect_ai.command 設定連線。請先核對摘要與公司資料政策。</dd>
+    <dt>AI 帳號</dt><dd>點右上角 ChatGPT 或 Grok，依指示安裝官方工具並登入公司帳號。可隨時重新檢查或登出。Grok 需要支援 grok whoami 的最新版 Grok Build CLI。</dd>
+    <dt>製圖學習</dt><dd>讀取本機 DWG 或 DXF，核准同類尺寸字高、圖層色號和複核筆記。「雲端複核」可選擇已登入的服務或手動複製摘要至公司核准的聊天視窗。請先核對摘要與公司資料政策。</dd>
     <dt>下載檔案</dt><dd>下載 DXF 後可在 CAD 軟體編修，也能用 PDF 檢視列印。通過 DWG 轉檔檢查時，畫面會提供 DWG 下載。ZIP 包含所有輸出檔案。</dd>
   </dl>
   <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg>零件類型旁的百分比為模型分類票數占比。僅列出能辨識的完整軸向圓柱孔。加工圖為初稿，請先確認孔位、尺寸、公差及製程需求。</p>
@@ -396,14 +431,15 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
       <div class="spread"><button class="outline" id="to-cloud">先請 AI 複核</button><button id="save-record" class="active-btn">核准並存到本機</button></div>
     </div>
     <div id="review" class="pane" hidden>
-      <label>選擇服務<select id="provider">
+      <div class="spread"><label for="provider">選擇服務</label><button id="manage-ai" aria-haspopup="dialog" aria-controls="auth-dialog">管理 AI 帳號</button></div>
+      <select id="provider">
         <option value="manual">手動複製至公司聊天視窗</option>
-        <option value="codex">GPT · Codex 登入</option>
-        <option value="grok">Grok · Grok CLI 登入</option>
+        <option value="codex">ChatGPT · Codex</option>
+        <option value="grok">Grok · Grok Build</option>
         <option value="openbot">OpenBot · 指定代理</option>
         <option value="openai">OpenAI API · 另計費</option>
         <option value="xai">Grok API · 另計費</option>
-      </select></label>
+      </select>
       <p id="provider-help"></p>
       <div class="spread"><label for="prompt">確認送出內容</label><button id="reset-prompt">重建摘要</button></div>
       <textarea id="prompt" spellcheck="false" rows="7" maxlength="5000"></textarea>
@@ -471,6 +507,7 @@ function expand() {
 $('expand').onclick = expand;
 new ResizeObserver(render).observe(stage);
 document.addEventListener('keydown', e => {
+  if ($('auth-dialog').open) return;
   if (e.key==='Escape' && !layerMenu.hidden) return $('layer-close').click();
   if (e.key==='Escape' && viewer.classList.contains('expanded')) expand();
 });
@@ -733,13 +770,14 @@ document.addEventListener('dragleave',()=>{
 document.addEventListener('drop',e=>{
   e.preventDefault();dragCount=0;$('overlay').hidden=true;
   const files=e.dataTransfer.files;
-  if ($('studio').open || $('pdm-dialog')?.open) return;
+  if ($('studio').open || $('pdm-dialog')?.open || $('auth-dialog').open) return;
   if (files.length) convert(files[0],files.length>1);
 });
 $('help').onclick=()=>$('guide').showModal();
 $('close').onclick=()=>$('guide').close();
 </script>
 <script src="/session.js"></script>
+<script src="/auth.js"></script>
 <script src="/teach.js"></script>
 <script src="/pdm.js"></script>
 <script>convert(null);</script>

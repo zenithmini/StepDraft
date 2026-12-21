@@ -60,7 +60,11 @@ assert not any(k in os.environ for k in ("NODE_OPTIONS", "XAI_API_KEY", "CODEX_A
                                         "OPENAI_API_KEY", "GROK_XAI_API_BASE_URL"))
 profile = os.environ.get("CODEX_HOME") or os.environ["GROK_HOME"]
 flag = os.path.join(profile, "login-stub")
-if sys.argv[1] == "login":
+if "--help" in sys.argv:
+    print("Grok Build TUI")
+    print("  whoami  Show account")
+elif "login" in sys.argv:
+    assert sys.argv[1:] in (["--no-auto-update", "login", "--oauth"], ["login", "-c", 'forced_login_method="chatgpt"'])
     with open(flag, "w") as f:
         f.write(os.environ["HOME"])
 else:
@@ -84,10 +88,12 @@ else:
                     self.assertIn("permissions.stepdraft.network.enabled=false", args)
                     self.assertIn('permissions.stepdraft.filesystem={":root"="deny"}', args)
                 else:
-                    self.assertEqual(stdin, "")
-                    self.assertEqual(args[-2:], ["-p", prompt])
+                    self.assertEqual(stdin, prompt)
+                    self.assertNotIn(prompt, args)
+                    self.assertEqual(args[-1], "-p")
                     self.assertEqual(args[args.index("--sandbox")+1], "strict")
-                    self.assertEqual(args[args.index("--tools")+1], "")
+                    self.assertEqual(args[args.index("--tools")+1], "read_file")
+                    self.assertIn("read_file", args[args.index("--disallowed-tools")+1].split(","))
                     self.assertIn("--disable-web-search", args)
                     self.assertIn("--no-memory", args)
                     self.assertIn("MCPTool", args)
