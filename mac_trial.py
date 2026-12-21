@@ -1,4 +1,5 @@
 """Shared macOS and Windows launcher for drawing, PDM and local training."""
+from base64 import b64decode
 import os
 from pathlib import Path
 import platform
@@ -9,6 +10,9 @@ import time
 import webbrowser
 
 import app
+from cad_runtime import cad_python
+import pdm
+import references
 
 SAMPLE = app.ROOT / "examples" / "MP-120.step"
 
@@ -33,7 +37,7 @@ def sample_drawing(*, isolated=False):
         env = os.environ.copy()
         if isolated:
             env["STEPDRAFT_DATA"] = str(Path(temp) / "check-only")
-        subprocess.run([sys.executable, str(app.ROOT / "convert.py"), str(SAMPLE),
+        subprocess.run([cad_python(), "-X", "utf8", str(app.ROOT / "convert.py"), str(SAMPLE),
                         "--use-library", "-o", temp], check=True, timeout=180, cwd=temp, env=env)
         sample = app.results(Path(temp) / SAMPLE.stem)
     if (sample["size"] != [120, 80, 16] or sample["hole_count"] != 7
@@ -46,9 +50,27 @@ def sample_drawing(*, isolated=False):
     return sample
 
 
+def check_installation():
+    """Exercise all CAD worker entry points without contacting a live PDM."""
+    sample = sample_drawing(isolated=True)
+    dxf = b64decode(sample["files"]["dxf"].split(",", 1)[1], validate=True)
+    reference = references.summarize(dxf, ".dxf")
+    if (reference["unit"], reference["dimensions"], reference["layer_count"]) != ("mm", 8, 11):
+        raise RuntimeError("範例 DXF 回讀檢查失敗。")
+    with tempfile.TemporaryDirectory(prefix="stepdraft-pdm-check-") as temp:
+        portal = pdm.Portal(directory=Path(temp))
+        rows = portal.run("scan", {"q": SAMPLE.stem})["rows"]
+        if len(rows) != 1 or rows[0]["reason"] or rows[0]["revision"] != "01":
+            raise RuntimeError("PDM 離線範例發行版配對檢查失敗。")
+        analysis = portal.run("analyze", {"id": rows[0]["id"]})
+    if (analysis["matched_extents"] != 3 or analysis["stats"]["holes"] != sample["hole_count"]
+            or analysis["stats"]["dimensions"] != reference["dimensions"]):
+        raise RuntimeError("PDM 離線範例尺寸檢查失敗。")
+    print("DXF 回讀與 PDM 離線配對通過  ·  11 個圖層  ·  8 個尺寸  ·  外形尺寸相符 3/3")
+
+
 def serve(connect=False, portal=None):
-    from pdm import Portal
-    portal = portal or Portal()
+    portal = portal or pdm.Portal()
     from cloud import Review
     review = Review()
     if connect:
@@ -80,6 +102,12 @@ def serve(connect=False, portal=None):
 
 
 def experiment():
+    """Run the complete optional training in the interpreter with CAD and sklearn."""
+    return subprocess.run([cad_python(), "-X", "utf8", "-u", str(Path(__file__).resolve()),
+                           "--train-worker"], env=references._worker_env()).returncode
+
+
+def _train_worker():
     start = time.monotonic()
     print("本機試訓練  ·  300 件合成零件  ·  5 種外形  ·  無需公司圖檔")
     from train import train
@@ -110,11 +138,10 @@ def experiment():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--check"]:
-        sample_drawing(isolated=True)
+        check_installation()
     elif sys.argv[1:] == ["draw"]:
         serve()
     elif sys.argv[1:] == ["pdm"]:
-        import pdm
         try:
             portal = pdm.connect()
         except (EOFError,ValueError) as exc:
@@ -124,5 +151,7 @@ if __name__ == "__main__":
         serve(connect=True)
     elif sys.argv[1:] == ["train"]:
         sys.exit(experiment())
+    elif sys.argv[1:] == ["--train-worker"]:
+        sys.exit(_train_worker())
     else:
         sys.exit("請使用 start_windows.bat 或 start_mac.command 啟動。")

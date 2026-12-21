@@ -85,6 +85,9 @@ def _worker_env():
 
 def summarize(payload: bytes, ext: str, *, extents=None) -> dict:
     """Inspect a single trusted example in a fresh temporary working directory."""
+    # This module also runs directly under -I, without the application on sys.path.
+    from cad_runtime import cad_python
+
     ext = ext.lower() if isinstance(ext, str) else ""
     if ext not in (".dwg", ".dxf"):
         raise ValueError("請選擇 DWG 或 DXF 參考圖。")
@@ -111,7 +114,7 @@ def summarize(payload: bytes, ext: str, *, extents=None) -> dict:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if (folder / "reference.dxf").stat().st_size > 128 * 1024 * 1024:
                 raise ValueError("轉換後的 DXF 超過 128 MiB，請簡化參考圖。")
-            result = subprocess.run([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve())],
+            result = subprocess.run([cad_python(), "-I", "-X", "utf8", str(Path(__file__).resolve())],
                                     env=env, cwd=folder, timeout=35, check=True,
                                     input=json.dumps(extents, allow_nan=False).encode(),
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

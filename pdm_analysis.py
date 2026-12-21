@@ -24,6 +24,7 @@ def _step_features():
 
 
 def _inspect_step(step):
+    from cad_runtime import cad_python
     import references
 
     if not isinstance(step, bytes) or not 0 < len(step) <= references.MAX_INPUT:
@@ -37,7 +38,7 @@ def _inspect_step(step):
             # Keep Open CASCADE diagnostics separate from the JSON response.
             env = references._worker_env()
             env["TMPDIR"] = tmp
-            subprocess.run([sys.executable, "-I", "-X", "utf8", str(Path(__file__).resolve()), "--step-worker"],
+            subprocess.run([cad_python(), "-I", "-X", "utf8", str(Path(__file__).resolve()), "--step-worker"],
                            env=env, cwd=folder, timeout=90, check=True, stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return json.loads((folder / "result.json").read_text(encoding="utf-8"))

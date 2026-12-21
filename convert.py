@@ -2,7 +2,8 @@
 import argparse
 import csv
 import json
-from pathlib import Path, PureWindowsPath
+import ntpath
+from pathlib import Path
 import sys
 import zipfile
 
@@ -10,6 +11,13 @@ from model import read_solid, analyze
 from sheet import make_sheet
 from render import plot
 from dwg import export_dwg
+
+
+def _reserved(filename):
+    if hasattr(ntpath, "isreserved"):
+        return ntpath.isreserved(filename)
+    from pathlib import PureWindowsPath  # CPython 3.12
+    return PureWindowsPath(filename).is_reserved()
 
 
 def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False):
@@ -25,7 +33,7 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
     # Restrict output names to a portable set. Chinese source names remain in JSON.
     stem = "".join(c if c.isalnum() or c in "_.-" else "_" for c in Path(name).stem)
     stem = stem[:70].strip(".") or "part"
-    if PureWindowsPath(stem + ".dxf").is_reserved():
+    if _reserved(stem + ".dxf"):
         stem = "_" + stem
     dxf = folder / (stem+".dxf")
     doc = make_sheet(shape, report, dxf)

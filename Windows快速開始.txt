@@ -2,13 +2,13 @@ StepDraft  ｜  Windows 使用指南
 
 一、第一次出圖
 
-1. 本版以 Windows 10／11 x64 和 64 位元 Python 3.12 為目標。請使用公司核准的 Python 3.12 x64，並確認可執行 py -3.12 或 python。也可在 Python 官網選擇 Windows installer (64-bit)。
-   https://www.python.org/downloads/release/python-31210/
-   32 位元 Python、Windows ARM64 原生 Python 和其他 Python 版本不適用這套啟動程式。
+1. Windows 10／11 x64 建議使用 Python 3.15 最新穩定修補版。請選 Windows installer (64-bit) 一般版，確認可執行 py -3.15 或 python。舊版使用者仍可使用 3.12、3.13 或 3.14。
+   https://www.python.org/downloads/windows/
+   32 位元、Windows ARM64 原生版、實驗性自由執行緒版（free-threaded）及預覽版均不在這套啟動程式的支援範圍。
 
 2. 將 ZIP「全部解壓縮」至自己可寫入的本機資料夾，例如 %USERPROFILE%\StepDraft。請勿直接在 ZIP 裡執行。程式使用未簽署的批次檔，請先確認來源及內容。若公司電腦限制執行，請洽資訊部門，不需要自行關閉安全防護。
 
-3. 雙擊 start_windows.bat。首次啟動在資料夾內建立獨立的 .venv，從套件來源下載 CAD 套件。請保持網路連線，等候安裝和建立字型快取。公司若使用內部套件來源，請資訊部門設定 pip。套件安裝完成後，本機出圖可離線執行。
+3. 雙擊 start_windows.bat。首次啟動會建立 CAD 專用的 .venv 並下載套件。主程式使用 3.15 時，會優先使用電腦上的 3.14 執行 CAD。若無 3.14，會用暫存的 uv 將相容版本下載至專案內的 .venv-python，無須另行安裝或更改系統版本。請保持網路連線，等候安裝和建立字型快取。若公司限制從外部下載 Python，可請資訊部門預先安裝 Python 3.14 x64，確認 py -3.14 可用，並設定核准的 pip 套件來源。套件安裝完成後，本機出圖可離線執行。
 
 4. 瀏覽器會開啟這台電腦的 127.0.0.1 網頁。若未自動開啟，請把視窗顯示的完整網址貼至 Edge 或 Chrome。先核對 MP-120 範例的外形為 120 × 80 × 16 mm、共 7 個孔位。接著選擇或拖曳自己的單一封閉實體 STEP／STP，檔案上限為 40 MiB。組合件請先個別匯出。只開啟來源可信的圖檔。
 
@@ -38,5 +38,5 @@ StepDraft  ｜  Windows 使用指南
 
 • 在解壓縮資料夾的檔案總管網址列輸入 cmd，按 Enter。執行下列指令能檢查 Python、安裝套件並轉換範例，不啟動網頁或要求登入。
   start_windows.bat --check
-• 若找不到 Python，可執行 py -3.12 -V 或 python -V，確認版本。若出現 DLL 載入錯誤，請洽資訊部門確認 Microsoft Visual C++ x64 執行階段與套件安裝。
-• 請勿在不同電腦間複製 .venv。搬移位置或升級套件遇到問題時，請在新資料夾重新解壓縮並啟動，保留原資料與訓練結果。
+• 若找不到 Python，可執行 py -3.15 -V 或 python -V，確認版本。若出現 DLL 載入錯誤，請洽資訊部門確認 Microsoft Visual C++ x64 執行階段與套件安裝。
+• 請勿在不同電腦間複製 .venv 和 .venv-python。搬移位置或升級套件遇到問題時，請在新資料夾重新解壓縮並啟動，保留原資料與訓練結果。

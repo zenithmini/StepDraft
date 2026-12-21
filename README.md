@@ -8,7 +8,7 @@ StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視
 
 ## 第一次試用
 
-使用 GitHub 的 **Code → Download ZIP**，將檔案全部解壓縮到本機可寫入的資料夾。準備 64 位元 Python 3.12，依作業系統雙擊下列檔案。首次啟動會下載 CAD 套件。用戶端只監聽本機，出圖不需雲端 AI 或 API 金鑰。
+使用 GitHub 的 **Code → Download ZIP**，將檔案全部解壓縮到本機可寫入的資料夾。建議安裝 [Python 3.15 最新穩定修補版](https://www.python.org/downloads/)（一般 64 位元版），依作業系統雙擊下列檔案。舊版使用者可繼續使用 Python 3.12 至 3.14。首次啟動會下載 CAD 套件，請將新版解壓縮到新的資料夾並保留舊版工作檔。用戶端只監聽本機，出圖不需雲端 AI 或 API 金鑰。
 
 |工作|[Windows 10／11 x64](Windows快速開始.txt)|[macOS](Mac快速開始.txt)|
 |---|---|---|
@@ -104,7 +104,13 @@ MP-120 的 DXF 有 8 個原生尺寸物件。DWG 經過轉回 DXF 核對圖元�
 
 ## 安裝、測試和批次轉圖
 
-啟動程式會自動建立獨立的 `.venv`。以下指令可在專案根目錄手動測試。參數 `--check` 在暫存資料夾轉換合成板件，不啟動瀏覽器、不使用既有核准紀錄。批次轉圖加上 `--use-library` 可套用已核准的本機樣式。每個來源都有獨立的子目錄，同名時自動加序號。
+主程式、PDM 連線、樣本管理與網頁服務可直接使用 Python 3.15。由於 [CadQuery 的 Open CASCADE 套件](https://pypi.org/project/cadquery-ocp/7.9.3.1.1/) 要求 Python 低於 3.15，幾何解析、圖檔讀寫與試訓練由獨立的 `.venv` 執行。
+
+- Windows x64、Apple Silicon Mac 和 Linux 使用 3.15 啟動時，會優先尋找 3.14。Intel Mac 使用 3.13。既有相容的 `.venv` 可繼續使用。
+- 找不到適用版本時，啟動程式會以暫存環境安裝 [uv](https://docs.astral.sh/uv/concepts/python-versions/)，將 CAD 專用 Python 下載到專案內的 `.venv-python`。不會更換系統預設 Python。公司網路若不允許下載，可請資訊人員事先安裝相容版本及設定核准的 pip 套件來源。
+- `requirements.txt` 是 CAD 執行環境的套件清單。請透過啟動腳本安裝，在終端機可看到主程式及 CAD 各自的版本。初次完成安裝後，本機轉圖可離線使用。請勿搬移或跨電腦複製虛擬環境。
+
+以下指令可在專案根目錄手動測試。參數 `--check` 會轉換合成板件、回讀 DXF 並測試 PDM 離線配對，不啟動瀏覽器、不使用既有核准紀錄。批次轉圖加上 `--use-library` 可套用已核准的本機樣式。每個來源都有獨立的子目錄，同名時自動加序號。
 
 ### Windows 命令提示字元
 
@@ -117,9 +123,7 @@ start_windows.bat --check
 ### macOS 與 Linux 終端機
 
 ```sh
-python3.12 -m venv .venv
-.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt
-.venv/bin/python mac_trial.py --check
+python3.15 -I -X utf8 -u setup_stepdraft.py --check
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python convert.py examples/MP-120.step -o drawings
 ```

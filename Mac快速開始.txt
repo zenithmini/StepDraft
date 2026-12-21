@@ -5,13 +5,13 @@ StepDraft PDM  ｜  Mac 本機試用
 
 先試轉圖
 
-1. 建議使用 macOS 12 或以上、原生 Python 3.12。按左上角蘋果選單的「關於這台 Mac」可查看版本和晶片。Intel 和 Apple 晶片均已檢查套件相依性。程式流程已在 Linux 驗證，尚未在 Mac 實機測試。
+1. 建議使用 macOS 12 或以上，以及 Python 3.15 最新穩定修補版。Mac mini M4 請使用原生 Apple Silicon 環境。原先安裝的 3.12、3.13 或 3.14 也可使用。
 
-2. 將 ZIP 完整解壓縮到本機可寫入的資料夾。若沒有 Python 3.12 或 uv，可從 Python 官網選 macOS 64-bit universal2 installer。
-   https://www.python.org/downloads/release/python-31210/
-   若已使用 Homebrew，也可用 brew install python@3.12 安裝更新的 3.12 修補版。
+2. 將 ZIP 完整解壓縮到本機可寫入的新資料夾。若沒有 Python 或 uv，可從 Python 官網選 macOS 64-bit universal2 installer 一般版。
+   https://www.python.org/downloads/macos/
+   使用 Homebrew 時可執行 brew install python@3.15。請勿安裝預覽版或自由執行緒版（free-threaded）。
 
-3. 雙擊 start_mac.command。第一次會在資料夾內建立 .venv 並連網下載套件。若已安裝 uv 且找不到 python3.12，會用 uv 取得 Python 3.12。過程中請保留終端機視窗。
+3. 雙擊 start_mac.command。第一次會在資料夾內建立 .venv 並連網下載套件，請保留終端機視窗。主程式使用 Python 3.15 時，CAD 運算會優先使用電腦上的 3.14（Intel Mac 為 3.13）。若缺少該版本，程式會以暫存的 uv 將它下載到專案內的 .venv-python，系統預設 Python 維持原狀。若只有 uv，啟動腳本也可透過 uv 取得主程式所需的 Python。
    試用包內含可檢視原始碼的未簽署腳本。若無法雙擊，先檢查來源和內容。確認信任後，可開啟「終端機」，輸入 /bin/bash 和一個空格，將 start_mac.command 拖進終端機後按 Return。無須關閉 macOS 安全防護。
 
 4. 程式會重新讀取 examples/MP-120.step，核對 120 × 80 × 16 mm 和 7 個孔位，再開啟本機網頁。若未自動開啟，請複製終端機顯示的 http://127.0.0.1 開頭完整網址。服務只接受這台電腦的連線，連接埠每次可能不同。
@@ -35,9 +35,11 @@ StepDraft PDM  ｜  Mac 本機試用
 • 依 JIS B 0001:2019 常用規則製作草稿，定義 11 個圖層。未審核所有 JIS 條款。發圖前需工程人員複核及補足公差、配合、表面要求、材料、螺紋與加工基準。詳見 README.md。
 • 預設可下載 DXF、PDF 及 ZIP。examples 中隨附的 DWG 僅供比對。要產生新的 DWG，須另裝含 dxf2dwg、dwgread、dwg2dxf 的 GNU LibreDWG。已使用 Homebrew 時可試 brew install libredwg，再重新啟動。只有轉換且回讀檢查通過才會顯示 DWG 下載。
 
-若第一次安裝失敗
+驗證與疑難排解
 
-• 若顯示 SSL 憑證錯誤且使用 python.org 安裝包，可先執行「應用程式」中 Python 3.12 資料夾的 Install Certificates.command，再啟動。
-• 若顯示 No matching distribution，請確認使用 Python 3.12、macOS 版本與晶片架構，並檢查公司網路能否下載 PyPI 套件。
+• 在解壓縮目錄執行 /bin/bash mac_setup.sh --check 可檢查啟動版本、範例出圖、DXF 回讀與 PDM 離線配對。
+
+• 若顯示 SSL 憑證錯誤且使用 python.org 安裝包，可先執行「應用程式」中 對應 Python 版本的資料夾的 Install Certificates.command，再啟動。
+• 若顯示 No matching distribution，請檢查 macOS、晶片架構和終端機顯示的主程式及 CAD 版本，並確認公司網路可下載所需套件。若公司限制下載額外的 Python，可請資訊人員預先安裝 3.14（Intel Mac 為 3.13）並設定核准的 pip 套件來源。
 • 若移動資料夾後無法開啟，可把原 ZIP 解壓到新的固定資料夾後再執行。請先保留原本的 trial-runs 或其他工作檔。
 • 若需協助，可提供晶片型號、macOS 版本和錯誤訊息末幾行，先遮蔽使用者名稱和公司路徑。無需傳送公司圖檔。

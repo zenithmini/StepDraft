@@ -2,7 +2,7 @@ StepDraft PDM  ｜  Windows 與 macOS 操作指南
 
 一、先用離線範例試一次
 
-解壓縮整包。請先依「Windows快速開始.txt」或「Mac快速開始.txt」準備 Python 3.12。第一次執行需連網安裝 Python 套件。首次測試可完全不碰公司主機、內網帳號或雲端 AI。
+解壓縮整包。請先依「Windows快速開始.txt」或「Mac快速開始.txt」準備 Python 3.15（亦支援 3.12 至 3.14）。第一次執行需連網安裝 Python 套件。首次測試可完全不碰公司主機、內網帳號或雲端 AI。
 
 1. Windows 雙擊 connect_pdm.bat，Mac 雙擊 connect_pdm.command。終端機詢問 PDM 網址時，直接按 Enter 或 Return。出現網頁後，按「PDM 資料庫」，確認標示「離線示範」。
 2. 按「掃描配對」。內附 4 組，MP-120 與 CB-240 可以分析，另兩組刻意示範缺少 2D、發行版次不同。MP-120 雖有新版草稿，仍應取 01 發行版。

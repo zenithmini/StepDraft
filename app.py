@@ -2,6 +2,7 @@
 import argparse
 from base64 import b64encode
 from collections import Counter
+from cad_runtime import cad_python
 import learning
 import references
 import secrets
@@ -45,7 +46,7 @@ def process(payload, filename, orientation):
         source = folder / "part.step"
         source.write_bytes(payload)
         (folder/"name.txt").write_text(filename,encoding="utf-8")
-        result = subprocess.run([sys.executable, "-X", "utf8", str(ROOT/"convert.py"),"--job",
+        result = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"convert.py"),"--job",
                                  "--orientation",orientation,str(source)],
                                 cwd=folder,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         if result.returncode:
