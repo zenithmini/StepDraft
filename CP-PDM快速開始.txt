@@ -1,0 +1,52 @@
+StepDraft PDM  ｜  Windows 與 macOS 操作指南
+
+一、先用離線範例試一次
+
+解壓縮整包。請先依「Windows快速開始.txt」或「Mac快速開始.txt」準備 Python 3.12。第一次執行需連網安裝 Python 套件。首次測試可完全不碰公司主機、內網帳號或雲端 AI。
+
+1. Windows 雙擊 connect_pdm.bat，Mac 雙擊 connect_pdm.command。終端機詢問 PDM 網址時，直接按 Enter 或 Return。出現網頁後，按「PDM 資料庫」，確認標示「離線示範」。
+2. 按「掃描配對」。內附 4 組，MP-120 與 CB-240 可以分析，另兩組刻意示範缺少 2D、發行版次不同。MP-120 雖有新版草稿，仍應取 01 發行版。
+3. 勾選「本頁可選」後按「分析選取」。預期 MP-120 有 7 個孔位、8 個原生尺寸、11 個使用中圖層，CB-240 有 4 個孔位。兩件都應找到與 3 個外形尺寸相近的量測值。
+4. 比對原圖後試改字高為 2.5、ACI 色號為 5，勾選確認並按「核准樣式」。按「用 STEP 出圖」可下載 DXF，在 CAD 中查看 DIM 圖層色號及 JIS-MM 尺寸樣式。同類零件沿用核准次數最多的字高和色號組合，同票取最近核准者。PDF 和網頁維持原列印色。
+5. 「匯出已核准 JSONL」只匯出這次掃描中已核准、仍與掃描版本一致的樣本。重新掃描前請先處理未核准的分析結果。按 Control+C 停止程式。示範庫為暫存資料，已下載的檔案會保留。
+6. 用 start_windows.bat、start_mac.command 或 connect_ai.command 啟動時，PDM 按鈕也只會開啟示範庫。這幾個入口的示範紀錄不會影響一般製圖學習。要完整體驗套用樣式，請使用步驟 1。
+
+二、在公司網路或 VPN 上連 CP-PDM
+
+• 預備一個公司授權的 PDM 帳號。使用原有 CP-PDM 登入服務，與 ERP 金鑰、CAD Worker 金鑰、GPT 及 Grok 訂閱無關。程式沒有使用或新增任何資料庫帳密，也不直接連 PostgreSQL。
+• 執行 connect_pdm.bat（Windows）或 connect_pdm.command（Mac），輸入公司核准的 PDM HTTPS 網址，可包含最後的 /api。若公司使用內部 CA，請向 IT 取得可信任的 PEM 根憑證及正確主機名，填入憑證檔案路徑。Python 若已信任該 CA 可留空。只允許本機回環測試服務使用明文 HTTP，不跟隨跳轉。
+• 核對終端機列出的主機，再於本機終端機輸入 PDM 使用者帳號與密碼。密碼輸入時不顯示。不要把密碼、登入憑證或含工作階段代碼的完整網址貼到聊天。PDM 伺服器可能記錄登入與下載稽核事件。
+• 若顯示沒有原檔權限，請確認 PDM 角色。viewer 只能掃描清單。engineer 和 admin 可依伺服器實際權限下載。若需變更密碼，先在 PDM 完成。登入過期請關閉服務重新登入。
+• 只在終端機保留登入中的本機程序。PDM 存取權杖只保留在程序記憶體，網頁取得的是另一個短期本機工作階段代碼。停止服務會丟棄本機連線資料，權杖本身的有效期由 PDM 控制。
+• 讀 DWG、輸出 DWG 需另裝 GNU LibreDWG。Windows 版請依「Windows快速開始.txt」設定 LIBREDWG_BIN。Mac 若已有 Homebrew，可執行 brew install libredwg，確認 dwg2dxf、dxf2dwg、dwgread 可用。DXF 讀取和輸出無須這些工具。
+
+三、範圍與配對條件
+
+1. 建議先選一個專案或輸入部分圖號主體。掃描會分頁查詢 3D、2D 兩類的發行文件資料，不下載原檔。每類上限 10,000 份，超過請縮小查詢範圍。若掃描中清單有變動，請重新掃描。
+2. 系統使用相同專案 ID、完全相同的圖號主體、最新發行版本的版次及完整圖號。兩份文件的工作迭代次數可不同。明確作廢、未發行、多個候選、標題欄檢查不一致或過期的項目不會直接配對。兩邊最新發行版不同時不自動回退。請勿把未被列為可分析的文件當成配對樣本。
+3. 支援單一封閉實體 STEP/STP 或有 STEP 衍生檔的 SLDPRT，配原生 DWG/DXF。僅有 SLDDRW、PDF、圖片的 2D 文件需另備原生 DWG/DXF。多實體 STEP、SLDASM 與整份組立件尚未自動拆件。模型有效但缺同版圖面時，可以單獨用 STEP 出圖，不列入配對學習。
+4. 每次可選最多 20 組、逐組分析。每個下載檔上限 40 MiB。分析前與核准前會重查發行版本。原檔核對大小與 SHA-256。PDM 提供的原生 SLDPRT 校驗值無法代表衍生 STEP，核准時會再下載衍生 STEP 比對內容。
+5. 外形檢查僅比較模型長寬高與圖面模型空間可回讀的線性尺寸，容許差 0.05 mm。沒有單位、非毫米、純圖塊、手改尺寸文字、非單位量測倍率或特殊比例時可能無法核對。3/3 也不能保證孔位、材料、左右件、公差或版次完全相符。請開啟 PDM 原圖逐筆核對。
+6. 只有勾選核准才會寫入本機資料庫。同一組發行檔不重複計票。新版本要勾選同意才會取代該圖號舊紀錄和舊筆記。可從「製圖學習 → 已核准」移除目前類別的紀錄。PDM 改版、作廢不會主動刪除先前的本機核准資料，請定期重掃、複核並清理不再適用的樣式。
+
+四、本機樣本與訓練
+
+• 正式庫存於 StepDraft 資料夾下的 pdm-<識別碼>/examples.sqlite3。Windows 預設目錄為 %LOCALAPPDATA%\StepDraft，Mac 為 ~/Library/Application Support/StepDraft。不同 PDM 伺服器和帳號分開保存。下次使用同一個 PDM 網址與帳號登入，會沿用該帳號已核准資料。先前一般版本的樣本庫不變。本機資料庫未額外加密，請依公司政策保管與備份。暫存檔正常完成後會清除。
+• PDM 樣式 JSONL 每行包含 schema、group、input、target、evidence。input 是零件類別、幾何比例特徵與孔位統計，target 是人工核准的字高和 DIM 圖層色號，evidence 是圖層數、尺寸數、外形比對數。group 為去識別的穩定代碼，分訓練與驗證時請把同一組放在同一側。相近零件也應另外檢查是否重複。
+• 匯出不含原圖、檔名、圖號、備註、帳號或登入憑證。統計特徵仍可能敏感。匯出是掃描當時的版本快照，訓練前應重掃。由「製圖學習」另外匯出的文字問答 JSONL 會包含核准筆記，兩種格式用途不同。
+• 此版實際套用的是同類零件的尺寸樣式。它沒有從 DWG 自動學完整尺寸配置、加工意圖、材料或公差，也不會訓練 GPT／Grok 權重。train_windows.bat 和 train_mac.command 仍只訓練合成資料的外形分類器。
+• PDM 功能不連雲端 AI。若另外在「製圖學習 → 雲端複核」主動傳送摘要，將使用該畫面選擇的服務，請先確認公司核准。正式 PDM 模式僅在本機核准過的摘要才適合外傳。發圖前需工程師依適用 JIS 條文、製程及公司流程複核。
+
+五、介面與驗證
+
+介面依據 CP-PDM 的 FastAPI 文件與版本欄位。除登入之外，PDM 連接程式只呼叫固定 GET 路徑。
+  POST /api/auth/login    表單 username、password
+  GET  /api/auth/me
+  GET  /api/projects
+  GET  /api/documents    doc_type、project_id、q、released_only、include_obsolete、offset、limit
+  GET  /api/documents/{id}
+  GET  /api/documents/{id}/versions/{version_id}/download
+  GET  /api/documents/{id}/versions/{version_id}/rendition/step?download=true
+讀取文件清單與發行版欄位的定義見 backend/app/schemas.py、backend/app/api/documents.py、backend/app/api/cad.py。若部署版本與原始碼有差異，可能需調整介面。
+
+已使用 Linux、模擬 PDM 服務及內附 STEP、DXF、DWG 測試，正式上線前請以部署中的 API 版本、實機和授權的測試帳號驗證。範例為合成零件，不含公司圖檔和帳密。

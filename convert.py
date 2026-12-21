@@ -1,0 +1,94 @@
+"""STEP to editable drawings. Run python convert.py part.step [-o drawings]."""
+import argparse
+import csv
+import json
+from pathlib import Path, PureWindowsPath
+import sys
+import zipfile
+
+from model import read_solid, analyze
+from sheet import make_sheet
+from render import plot
+from dwg import export_dwg
+
+
+def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False):
+    """Write all outputs to a new folder. No existing drawings are overwritten."""
+    source, folder = Path(source), Path(folder)
+    name = name or source.name
+    shape, report = analyze(read_solid(source), orientation)
+    report["name"] = name
+    if use_library:
+        from learning import profile
+        report["dimension_style"] = profile(report["family"])
+    folder.mkdir(parents=True,exist_ok=False)
+    # Restrict output names to a portable set. Chinese source names remain in JSON.
+    stem = "".join(c if c.isalnum() or c in "_.-" else "_" for c in Path(name).stem)
+    stem = stem[:70].strip(".") or "part"
+    if PureWindowsPath(stem + ".dxf").is_reserved():
+        stem = "_" + stem
+    dxf = folder / (stem+".dxf")
+    doc = make_sheet(shape, report, dxf)
+    plot(doc,report["plot_scale"],dxf)
+    report["dwg_verified"] = False
+    if dwg:
+        try:
+            report["dwg_verified"] = export_dwg(dxf) is not None
+        except RuntimeError as exc:
+            report["warnings"].insert(0, str(exc)+" 已保留 DXF。")
+    fields = ["id","axis","side","u","v","diameter","kind","depth","low","high"]
+    with dxf.with_suffix(".csv").open("w",encoding="utf-8-sig",newline="") as f:
+        out = csv.writer(f)
+        out.writerow(fields)
+        for row in report["holes"]:
+            out.writerow([round(row[k],6) if isinstance(row[k],float) else row[k] for k in fields])
+    dxf.with_suffix(".json").write_text(json.dumps(report, ensure_ascii=False, indent=2,
+                                                  allow_nan=False),encoding="utf-8")
+    files = sorted(folder.iterdir())
+    with zipfile.ZipFile(dxf.with_suffix(".zip"),"w",compression=zipfile.ZIP_DEFLATED) as archive:
+        for p in files:
+            archive.write(p,p.name)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description="STEP 單一實體 → DXF、PDF、SVG、孔表、JSON，選配 DWG")
+    parser.add_argument("source",type=Path,nargs="+",help=".step 或 .stp")
+    parser.add_argument("-o","--out",type=Path,default=Path("drawings"),help="輸出根目錄")
+    parser.add_argument("--orientation",choices=("auto","original"),default="auto")
+    parser.add_argument("--no-dwg",action="store_true",help="略過選用的 DWG 轉檔")
+    parser.add_argument("--use-library",action="store_true",help="套用本機核准的同類尺寸樣式")
+    parser.add_argument("--job",action="store_true",help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.job:
+        # Private web worker. Source file names are never used as paths.
+        folder = args.source[0].parent
+        name = (folder/"name.txt").read_text(encoding="utf-8")
+        try:
+            convert(args.source[0],folder/"result",args.orientation,name=name,use_library=True)
+        except ValueError as e:
+            (folder/"error.txt").write_text(str(e),encoding="utf-8")
+            return 1
+        return 0
+    failed = False
+    for source in args.source:
+        path = args.out / source.stem
+        version = 1
+        while path.exists():
+            version += 1
+            path = args.out / (source.stem + f"_{version}")
+        try:
+            report = convert(source,path,args.orientation,dwg=not args.no_dwg, use_library=args.use_library)
+        except Exception as exc:
+            failed = True
+            print(f"{source}  轉換失敗，{exc}",file=sys.stderr)
+            continue
+        formats = "DXF / DWG" if report["dwg_verified"] else "DXF"
+        print(f"{source.name}  {report['size']} mm  {report['hole_count']} 個孔位  {formats}  {path}")
+        for note in report["warnings"]:
+            print("  "+note)
+    return int(failed)
+
+
+if __name__=="__main__":
+    sys.exit(main())

@@ -1,0 +1,55 @@
+StepDraft AI  ｜  Windows 與 macOS 使用指南
+
+先用隨附的 MP-120 範例做一次完整測試。沒有任何公司帳號也可練習出圖、核准樣式及匯出筆記。
+請依 Windows快速開始.txt 或 Mac快速開始.txt 安裝原生 Python 3.12，將整個 ZIP 解壓縮至本機可寫入的資料夾。首次啟動需連網下載 CAD 套件。
+
+一、選擇連線方式
+
+有公司網頁版 GPT 或 Grok 帳號
+請雙擊 start_windows.bat（Windows）或 start_mac.command（Mac）。進入「製圖學習 → 雲端複核」，選「手動複製至公司聊天視窗」。核對內容後按「複製摘要」，貼到公司允許使用的對話。將確認適用的建議貼回「參考圖與樣式 → 複核筆記」。此方式沒有自動連線。請勿貼上登入密碼、Cookie 或個人金鑰。
+
+Windows 目前提供上述手動摘要方式，可接續閱讀第二節。以下官方 CLI、OpenBot 代理和 API 連線設定適用於 Mac。
+
+公司允許使用官方命令列工具
+先安裝對應工具，再雙擊 connect_ai.command。選 1 或 2 後請依官方登入畫面操作，確認使用正確的公司工作區。登入完成會自動啟動 StepDraft 網頁。到「製圖學習 → 雲端複核」，確認使用的服務和全文後才勾選同意並按「送出複核」。選擇或登入服務本身不會送出 CAD 摘要。
+  1  GPT 需公司帳號有 Codex 存取權及可用額度。若已使用 Homebrew，可執行 brew install --cask codex 安裝官方 Codex。
+     https://developers.openai.com/codex/cli/
+     https://developers.openai.com/codex/auth/
+  2  Grok 需公司帳號可登入官方 Grok CLI。請依官方 Grok Build 說明安裝。其他同名軟體或公司自建的 Grok 聊天機器人可能無法直接使用。
+     https://docs.grok.com/build/overview
+     https://docs.grok.com/build/cli/headless-scripting
+
+新登入使用 StepDraft 的專用命令列設定目錄。之後可用 start_mac.command，在「雲端複核」手動切換兩個已登入的服務。若無法登入，請向公司 IT 確認 CLI 版本、政策與存取權。若只開放聊天網頁，可使用手動流程。請勿解除公司管理限制。程式偵測到 CLI 只代表工具已安裝。送出範例取得回覆才算完成連線測試。
+
+公司已經有 OpenBot
+  3  可用 OpenBot 的 MCP 介面委派給公司指定的 GPT 或 Grok 代理。只需在選用這條路徑時安裝或連線 OpenBot。
+  • 在 OpenBot 的 Server Settings → MCP access → New connection 取消 Select all，只選專用的代理。代理選 Workspace only，移除額外資料夾，停用 Computer Use，限用 Tasks 權限。不要加入檔案、其他工具或控制權限。請讓 IT 確認代理無法讀取機密工作目錄。
+  • 建立後取得 MCP URL、金鑰和代理 ID。使用設定中列出的完整本機網址，例如 http://127.0.0.1:28418/mcp。遠端限使用核准的 HTTPS 網址。Agent ID 為 agent- 開頭的完整識別碼，可向管理員取得，或在該代理的工作區資料夾名稱核對。
+  • 雙擊 connect_ai.command，選 3 並於終端機輸入上述資料。MCP 金鑰由 OpenBot 產生，與 GPT 或 Grok 的 API 金鑰分開。若逾時，先查看 OpenBot 的任務狀態，避免重送。任務可能繼續計費。
+  • OpenBot 的代理可能有讀檔、連網、執行程式等能力。Workspace only 主要限制寫入。需要隔離時請使用獨立的作業系統帳號或主機。對敏感資料建議使用無工具的公司核准 API 或全程離線。
+     https://github.com/openbot-hub/openbot
+     https://github.com/openbot-hub/openbot/blob/main/docs/openbot-mcp.md
+
+公司另有開發者 API 權限
+  4  OpenAI API，使用 https://api.openai.com/v1/responses
+  5  Grok API，使用 https://api.grok.com/v1/responses
+需管理員提供支援 Responses API 的模型代號、金鑰和額度。費用可能另計。只在執行 connect_ai.command 的終端機輸入，不要把金鑰貼到聊天、複核筆記、網頁或原始碼。程式不儲存這些 API 或 MCP 金鑰，重新啟動需再輸入。API 設定 store=false，不代表供應商完全不保留紀錄。
+
+二、教系統製圖
+
+1. 啟動後會自動繪製 MP-120。首次練習按「製圖學習 → 參考圖與樣式」，選擇 examples/MP-120/MP-120.dxf。DWG 另需 GNU LibreDWG 的 dwg2dxf。
+2. 核對範圖。範例應有 11 個使用中的圖層、8 個原生尺寸，DIMTXT 為 3.5，DIM 圖層色號為 ACI 150。確認要套用的字高和色號。可改成 2.5 和 3 測試，記得核對列印可讀性。
+3. 按「先請 AI 複核」或直接寫入複核筆記。可在送出前修改摘要或勾選加入同類最近 3 筆核准筆記。自動連線取得建議後，按「帶入筆記並編輯」。請自行確認、修訂。最多保留 600 字。未經核准的建議不會寫入樣本庫。
+4. 選擇「記住這組尺寸樣式」即可在核准時記住字高和色號。只想存文字，請取消勾選。按「核准並存到本機」，在「已核准」查看採用結果。關閉面板後會重新產生圖面。ACI 只改變 CAD 的 DIM 圖層色號，PDF 和網頁使用原列印色。
+5. 對每一類外形分別計票。每筆已核准的字高與色號組合算一票，採最多票，同票時優先採最近核准的組合。到「已核准」移除試驗用紀錄即可復原。類別依 STEP 外形辨識結果決定，若分類不合適請不要把範例存入該類別。
+6. 正式累積時，先在主畫面選自己的單一零件 STEP，再選該零件同版次的 DWG 或 DXF。請手動核實圖號和版次。類似零件也可參考製圖風格。程式不拆解組立件、不驗證圖檔配對、不推測人工標註的設計意圖。分解成線段的標註、圖塊內標註可能無法辨識。字高只接受 2.5 或 3.5 mm，請確認比例、配置空間與實際印出高度。
+7. 同類筆記可以從「已核准 → 匯出筆記範例 .jsonl」下載。每行為一筆 messages 問答，輸入取自零件類型和數量統計，輸出為工程人員核准的文字。未填筆記的範例會略過。這是整理文字模型訓練語料的起點，不能直接用來訓練完整 CAD 幾何。外部微調須另行確認模型、資料格式、公司授權和費用。建議保留不同零件作為獨立驗證集，檢查漏標、重複標註與不適用的建議。
+
+三、資料與使用限制
+
+• 原始 STEP、DWG、DXF 由本機處理。StepDraft 不將 CAD 檔當成雲端附件。預設提示僅含類型、孔數、圖面設定和參考圖統計。這些資訊仍可能敏感。自主加入的筆記或改寫的文字也會送出，請逐次確認。CLI 或代理可能另加自己的系統設定、工具上下文及工作階段紀錄。Grok CLI 的文字可能出現在本機程序清單，並保留工作階段。請只使用公司准許的設備與服務。
+• 一般筆記和樣式存於 Windows 的 %LOCALAPPDATA%\StepDraft\examples.sqlite3 或 Mac 的 ~/Library/Application Support/StepDraft/examples.sqlite3，未另外加密。關閉終端機後可備份資料庫。已匯出的檔案、服務方紀錄及備份不會因移除本機範例而同步刪除。下載檔和資料庫請避免未授權的雲端同步。
+• 官方 CLI 會管理各自的登入狀態。專用設定位置為 ~/.stepdraft/cli/codex 與 ~/.stepdraft/cli/grok。停用存取請依官方帳號管理方式撤銷工作階段，OpenBot 需另行撤銷 MCP 金鑰。
+• 雲端僅看文字摘要，無法核對圖面幾何。實際尺寸由本機 CAD 計算。採用 JIS 常用規則，並未完成所有 JIS 條文審核。下單前請由工程人員確認圖面、基準、尺寸、公差、材質與製程要求。
+• train_windows.bat 和 train_mac.command 只用合成件重訓本機外形分類器。上面的學習流程會更新本機範例，只有主動勾選時才會把過去筆記放入該次提示。程式不會更新 GPT 或 Grok 的模型權重，也不會自動上傳資料集。
+• 已在 Linux 測試圖檔轉換、範圖、核准紀錄和匯出，雲端介面以模擬回覆測試。尚未在實體 Mac、公司帳號或實際 OpenBot 主機驗證。

@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 36 38%22%3E%3Cpath fill=%22%23006f69%22 d=%22m18 1 17 9-17 9L1 10Zm-17 12 15 8v16L1 29ZM20 21l15-8v16l-15 8Z%22/%3E%3C/svg%3E">
+<title>StepDraft · STEP 轉 2D 加工圖</title>
+<style>
+:root {
+  --ink:#152e36; --sub:#526870; --line:#dce4e6; --teal:#006f69; --wash:#e8f5f2;
+  --pad:clamp(20px,1.8vw,32px); --head:66px;
+  color:var(--ink); background:#fff;
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Noto Sans TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+* {box-sizing:border-box}
+body,h1,h2,p,dl,dd {margin:0}
+[hidden] {display:none!important}
+button,input,a {color:inherit;font:inherit}
+button,a,.drop {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,a {display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:none;border:none;text-decoration:none;cursor:pointer;border-radius:7px;
+  transition:color .14s,background .14s,border-color .14s;white-space:nowrap;font-weight:550}
+button {padding:7px 10px}
+button:hover:enabled,a:hover {background:#f0f4f5}
+button:disabled {cursor:default;color:#94a3a8}
+:focus-visible,.segments input:focus-visible+span {outline:3px solid #268cd3;outline-offset:2px}
+svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;
+  stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+.visually-hidden {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+header,.brand,.actions,.toolbar,.filetitle,.tools,.status,.hint,.segment-label,.data-row,
+.dialog-head,.drop-main,.message {display:flex;align-items:center}
+header,.toolbar,.status,.data-row,.dialog-head {justify-content:space-between}
+header {height:var(--head);padding:0 var(--pad);border-bottom:1px solid var(--line);gap:14px}
+.brand {gap:10px;min-width:0}
+.brand>svg {width:34px;height:36px;color:var(--teal)}
+h1 {font:700 23px/1.2 "Segoe UI",Arial,sans-serif;letter-spacing:-1.05px}
+.subtitle {font-size:14px;font-weight:500;letter-spacing:.025em;color:var(--sub);padding-left:17px;border-left:1px solid #cdd9db;margin-left:8px}
+.actions {gap:10px;color:var(--sub)}
+.actions button {font-size:13px}
+#sample {border:1px solid var(--line);color:var(--ink);padding-inline:14px}
+main {height:calc(100vh - var(--head));height:calc(100dvh - var(--head));display:grid;grid-template-columns:clamp(310px,24vw,370px) 1fr}
+.sidebar {min-width:0;display:flex;flex-direction:column;overflow-y:auto;border-right:1px solid var(--line);scrollbar-width:thin}
+section {padding:22px var(--pad)}
+h2 {font-size:16px;line-height:1.5;font-weight:650;letter-spacing:.025em}
+.drop {margin:14px 0 19px;display:flex;width:100%;min-width:0;flex-direction:column;gap:6px;
+  justify-content:center;align-items:center;background:#f6fbfa;color:var(--teal);padding:16px 10px;
+  border:1.5px dashed #84b6af;border-radius:10px;cursor:pointer;transition:background .15s}
+.drop:hover,.drop:focus-visible {background:#eaf7f4;border-color:var(--teal)}
+.drop>svg {width:28px;height:28px;margin-bottom:4px;stroke-width:1.55}
+.drop-main {max-width:100%;font-size:14px;font-weight:650;gap:8px}
+.drop small {font-size:12px;color:var(--sub);font-weight:400}
+.truncate {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
+#pick.has-file {border-style:solid;border-color:#b7d9d4}
+.segment-label {justify-content:space-between;font-size:13px;font-weight:550;margin-bottom:8px}
+.segments {border-radius:8px;background:#edf2f3;display:grid;grid-template-columns:1fr 1fr;padding:3px;gap:3px}
+.segments label {position:relative;cursor:pointer}
+.segments span {display:flex;justify-content:center;align-items:center;gap:6px;min-height:34px;
+  border-radius:6px;font-size:13px;color:var(--sub);font-weight:500}
+.segments svg {width:16px;height:16px}
+.segments label:hover span {color:var(--teal)}
+.segments input:checked+span {color:var(--teal);font-weight:650;background:#fff;box-shadow:0 1px 3px #183c4528}
+#results {border-top:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
+dl {display:grid;gap:12px}
+.data-row {gap:14px}
+dt {color:var(--sub);font-size:13px}
+dd {font-weight:550}
+#score {font-size:12px;color:var(--sub);margin-left:8px;font-weight:450}
+.dimensions dt {margin-bottom:8px}
+.dimensions dd {display:flex;align-items:center;gap:6px}
+.dimensions dd span {background:#f3f6f7;border-radius:6px;display:flex;flex:1;align-items:baseline;
+  justify-content:center;gap:6px;min-width:0;padding:6px 3px;font-size:15px;flex-wrap:wrap;overflow-wrap:anywhere}
+.dimensions dd b {font:600 11px/1.3 "Segoe UI",Arial,sans-serif;color:var(--sub)}
+.dimensions dd strong {font-weight:600}
+.note {display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--sub);line-height:1.65}
+.note svg {margin-top:2px;width:15px;height:15px}
+#warnings {padding:10px 12px;border-radius:6px;font-size:12px;color:#7c4a16;
+  background:#fff6e6;overflow-wrap:anywhere;white-space:pre-line}
+#downloads {margin-top:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:9px;border-top:1px solid var(--line)}
+#downloads a {border:1px solid #d2dddf;font-size:13px;min-height:38px}
+#downloads a svg {width:16px;height:16px}
+#downloads a.primary {grid-column:1/-1;background:var(--teal);border-color:transparent;color:#fff;min-height:44px;font-size:15px}
+#downloads a.primary:hover {background:#005c57}
+#downloads a.primary svg {width:19px;height:19px}
+#downloads:empty {display:none}
+.viewer {min-width:0;min-height:0;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:minmax(0,1fr);background:#f1f5f6;position:relative}
+.viewer.expanded {position:fixed;inset:0;z-index:3}
+.toolbar {gap:10px;min-height:56px;padding:0 var(--pad);background:#fff;border-bottom:1px solid var(--line)}
+.filetitle {min-width:0;gap:9px;font-size:14px;font-weight:550}
+.filetitle svg {color:var(--sub)}
+.tag {font-size:11px;font-weight:550;padding:3px 8px;border-radius:5px;background:var(--wash);color:var(--teal);flex:none}
+.tools {gap:2px;color:#3e575f}
+.tools button,#close {width:32px;height:32px;padding:0}
+.tools output {min-width:56px;text-align:center;font-size:13px;font-weight:550}
+.tools .divider {height:18px;border-left:1px solid var(--line);margin:0 7px}
+#stage {min-height:0;position:relative;overflow:hidden;background-color:#eef3f4;
+  background-image:radial-gradient(#cdd9dc .85px,transparent .95px);background-size:17px 17px;
+  background-position:center;user-select:none;-webkit-user-select:none}
+#stage.ready {cursor:grab;touch-action:none}
+#stage.dragging {cursor:grabbing}
+#stage:focus-visible {outline-offset:-3px}
+#sheet {position:absolute;display:block;max-width:none;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
+  background:white;box-shadow:0 0 0 1px #334d5d1c,0 7px 26px -6px #23465628,0 2px 4px #23465610}
+.status {min-height:36px;color:var(--sub);font-size:12px;padding:0 var(--pad);gap:12px;
+  background:#fbfcfc;border-top:1px solid var(--line)}
+.hint {gap:6px}
+.hint svg {width:15px;height:15px}
+.hint svg+span+svg {margin-left:10px}
+.message {position:absolute;inset:0;justify-content:center;flex-direction:column;gap:12px;
+  text-align:center;padding:22px;color:var(--sub);cursor:default;overflow:auto}
+.message strong {font-size:16px;color:var(--ink)}
+.message p {max-width:450px;overflow-wrap:anywhere;user-select:text}
+.message button {background:white;border:1px solid #c6d4d7;color:var(--ink);padding:8px 16px}
+.message>svg {width:30px;height:30px;color:#9d5625}
+.spinner {width:24px;height:24px;border:2px solid #c0dad8;border-top-color:var(--teal);border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn {to {transform:rotate(360deg)}}
+#overlay {display:grid;place-items:center;position:fixed;inset:12px;border:2px dashed var(--teal);border-radius:12px;
+  color:var(--teal);background:#f4fcfcf5;box-shadow:0 0 0 15px #f4fcfcf5;pointer-events:none;z-index:6;font-size:19px;font-weight:600}
+dialog {border:0;border-radius:14px;color:var(--ink);width:min(440px,92vw);padding:24px;
+  box-shadow:0 20px 80px #152e3640}
+dialog::backdrop {background:#122f3a60}
+dialog dl {margin:16px 0;gap:6px}
+dialog dt {font-size:14px;font-weight:650;color:var(--ink)}
+dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margin-bottom:8px}
+@media(min-width:801px) and (max-height:770px) {
+  :root {--head:56px}
+  section {padding-block:16px}
+  .drop {padding-block:12px;margin:10px 0 15px;gap:4px}
+  .drop>svg {width:23px;height:23px}
+  #results {gap:10px}
+  dl {gap:8px}
+  .toolbar {min-height:48px}
+}
+@media(max-width:1000px) {
+  :root {--pad:18px}
+  .toolbar {gap:5px}
+  .tools {gap:0}
+  .tools .divider {margin:0 3px}
+  .filetitle {gap:6px}
+  .filetitle svg {display:none}
+}
+@media(max-width:800px) {
+  :root {--head:58px}
+  main {height:auto;display:flex;flex-direction:column}
+  .sidebar {display:contents}
+  #settings {order:1;padding-block:16px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);column-gap:16px;align-items:center}
+  #settings h2 {display:none}
+  .drop {grid-row:span 2;padding:11px 6px;gap:4px;margin:0}
+  .drop>svg {display:none}
+  .segment-label {margin-bottom:2px}
+  .viewer {order:2;border-top:1px solid var(--line)}
+  .viewer:not(.expanded) {height:clamp(320px,calc(71vw + 76px),65vh)}
+  #results {order:3;padding-block:15px;gap:10px}
+  #results dl {grid-template-columns:1fr 1fr;gap:10px 30px}
+  .dimensions {grid-column:1/-1}
+  #downloads {order:4;padding-block:16px;padding-bottom:max(env(safe-area-inset-bottom),16px);grid-template-columns:1.7fr repeat(2,1fr)}
+  #downloads:has(a:nth-child(4)) {grid-template-columns:1.6fr repeat(3,1fr)}
+  #downloads a.primary {grid-column:auto}
+  .toolbar {min-height:45px}
+  .hint {display:none}
+  .status {min-height:28px}
+  .actions {gap:5px}
+  .subtitle {display:none}
+}
+@media(max-width:535px) {
+  :root {--pad:15px}
+  #settings {display:flex;flex-direction:column;align-items:stretch;gap:10px;padding-block:12px}
+  .drop {padding:11px 9px}
+  .drop-main {font-size:14px}
+  .segment-label {display:none}
+  .actions button {padding:6px}
+  #help span {display:none}
+  #sample {padding-inline:9px}
+  h1 {font-size:20px}
+  .brand {gap:6px}
+  .brand>svg {width:28px}
+  .tools output {min-width:43px;font-size:12px}
+  .tools button {width:30px}
+  .tools .divider {display:none}
+  .filetitle {font-size:12px}
+  .tag {padding:2px 5px}
+  #results dl {grid-template-columns:1fr;gap:8px}
+  #downloads,#downloads:has(a:nth-child(4)) {grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}
+  #downloads a.primary {grid-column:1/-1}
+}
+@media(prefers-reduced-motion:reduce){* {transition:none!important;animation:none!important}}
+#layers {width:auto;padding:0 10px;gap:6px;border:1px solid var(--line);font-size:13px;position:relative}
+#layers[aria-expanded="true"],#layers.filtered {background:var(--wash);border-color:#a9d5cb;color:var(--teal)}
+#layers.filtered:after {content:"";position:absolute;right:-3px;top:-3px;width:7px;height:7px;
+  border:2px solid white;border-radius:50%;background:var(--teal)}
+#layer-menu {position:absolute;z-index:2;top:50px;right:var(--pad);width:min(345px,calc(100vw - 24px));
+  background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 7px 26px #14384126;
+  max-height:calc(100% - 62px);display:flex;flex-direction:column;overflow:hidden}
+.layer-head,.layer-actions,.layer-row {display:flex;align-items:center;gap:9px}
+.layer-head {padding:10px 12px 5px 16px}
+.layer-head small {color:var(--sub);font-size:12px}
+#layer-close {margin-left:auto;padding:6px}
+.layer-actions {padding:0 15px 10px;border-bottom:1px solid var(--line);gap:6px}
+#layer-menu .layer-actions button {width:auto;height:auto;font-size:12px;color:var(--teal);background:var(--wash);padding:5px 10px}
+.layer-actions button:hover {background:#d6f0e8}
+.layer-actions small {margin-left:auto;color:var(--sub)}
+#layer-list {padding:5px 8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.layer-row {min-height:37px;cursor:pointer;padding:4px 8px;border-radius:6px;font-size:13px}
+.layer-row:hover {background:#f2f6f7}
+.layer-row input {accent-color:var(--teal);width:16px;height:16px;margin:0;cursor:pointer}
+.layer-row svg {width:32px;height:10px;stroke-linecap:butt}
+.layer-row small {font:11px/1.4 monospace;color:var(--sub)}
+.layer-row .weight {margin-left:auto;color:var(--sub);font-size:12px}
+.layer-row:has(input:not(:checked)) {color:var(--sub);background:#f6f8f8}
+#layer-menu p {padding:10px 15px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+@media(max-width:800px) {
+  #layer-menu {top:42px;max-height:min(75dvh,575px)}
+  .viewer:not(.expanded) #layer-menu {top:100%;right:max(12px,calc(50% - 172.5px));
+    max-height:clamp(240px,calc(100dvh - 100% - 10px),575px)}
+  .layer-row {min-height:40px}
+}
+@media(max-width:535px) {
+  #layers {gap:4px;padding-inline:7px;margin-right:3px;font-size:12px}
+  #layers svg {width:16px}
+}
+@media(max-width:360px) {
+  .status {font-size:11px}
+  #layers svg {display:none}
+  .tools button {width:27px}
+  .tools output {min-width:39px}
+  .filetitle {gap:3px}
+  .layer-row {gap:6px}
+}
+
+</style>
+<link rel="stylesheet" href="/teach.css">
+<link rel="stylesheet" href="/pdm.css">
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-sample" viewBox="0 0 24 24"><path d="M4 9V3h16v18H4v-4M8 8h7m-7 5h8M2 13h3m-2-2 2 2-2 2"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.8 2.4c-1.1.7-1.8 1.1-1.8 2.6m0 3v.15"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5M12 7.8v.2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="4.5"/></symbol>
+  <symbol id="i-axes" viewBox="0 0 24 24"><path d="M12 3v11l8.5 5M12 14l-8.5 5M9.5 5.5 12 3l2.5 2.5M7 20l-4-1 1-4m16 0 1 4-4 1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M3 3h18v5H3zM5 8v13h14V8M10 12h4"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 7V3h4m10 0h4v4m0 10v4h-4m-10 0H3v-4M7 8h10v8H7z"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7-7 7M3 14v7h7m-7 0 7-7"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M21 10h-7V3m0 7 7-7M10 21v-7H3m7 0-7 7"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></symbol>
+  <symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3m4 4 3 3-3 3M9 19l3 3 3-3M5 9l-3 3 3 3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+</defs>
+</svg>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 38" aria-hidden="true" style="stroke:none">
+      <path fill="#058e83" fill-rule="evenodd" d="m18 1 17 9-17 9L1 10Zm0 5.4-6.8 3.6 6.8 3.6 6.8-3.6Z"/>
+      <path fill="#0c434d" d="m1 12.8 15.7 8.3v16L1 28.6v-5.2l10.8 5.7v-5.4L1 18Z"/>
+      <path fill="#006861" d="M19.3 21.1 35 12.8v15.8l-15.7 8.5Zm4.9 2.5v5.5l5.9-3.1v-5.5Z" fill-rule="evenodd"/>
+    </svg>
+    <h1>StepDraft</h1><span class="subtitle">STEP 轉 2D 加工圖</span>
+  </div>
+  <div class="actions">
+    <button id="sample" hidden><svg aria-hidden="true"><use href="#i-sample"/></svg>載入範例</button>
+    <button id="pdm-open" aria-haspopup="dialog">PDM 資料庫</button>
+    <button id="teach" disabled aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v6q6 5 12 0v-6M22 8v7"/></svg>製圖學習</button>
+    <button id="help" aria-label="操作說明"><svg aria-hidden="true"><use href="#i-help"/></svg><span>操作說明</span></button>
+  </div>
+</header>
+<main>
+  <div class="sidebar">
+    <section id="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">匯入零件</h2>
+      <input id="input" type="file" accept=".step,.stp" hidden>
+      <button id="pick" class="drop" aria-label="選擇 STEP 或 STP 檔，限單一實體">
+        <svg aria-hidden="true"><use id="drop-icon" href="#i-upload"/></svg>
+        <span class="drop-main"><span class="truncate" id="drop-title">選擇或拖曳 STEP 檔</span></span>
+        <small id="drop-hint">.step / .stp　單一實體　上限 40 MB</small>
+      </button>
+      <p class="segment-label" id="orientation-label">出圖方向</p>
+      <div class="segments" role="radiogroup" aria-label="出圖方向">
+        <label><input type="radio" class="visually-hidden" name="orientation" value="auto" checked><span><svg aria-hidden="true"><use href="#i-auto"/></svg>自動選向</span></label>
+        <label><input type="radio" class="visually-hidden" name="orientation" value="original"><span><svg aria-hidden="true"><use href="#i-axes"/></svg>原始軸向</span></label>
+      </div>
+    </section>
+    <section id="results" aria-labelledby="results-title" hidden>
+      <h2 id="results-title">AI 辨識結果</h2>
+      <dl>
+        <div class="data-row"><dt>零件類型</dt><dd><span id="family"></span><span id="score" title="模型分類票數占比"></span></dd></div>
+        <div class="data-row"><dt>辨識孔數</dt><dd id="holes"></dd></div>
+        <div class="dimensions">
+          <dt>外形尺寸（mm）</dt>
+          <dd><span><b>X</b><strong id="x"></strong></span><span><b>Y</b><strong id="y"></strong></span><span><b>Z</b><strong id="z"></strong></span></dd>
+        </div>
+      </dl>
+      <div id="warnings" hidden></div>
+      <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg><span id="note"></span></p>
+    </section>
+    <section id="downloads" aria-label="下載圖檔"></section>
+  </div>
+  <article class="viewer" id="viewer" aria-label="加工圖預覽">
+    <div class="toolbar">
+      <div class="filetitle">
+        <svg aria-hidden="true"><use href="#i-cube"/></svg>
+        <span id="filename" class="truncate"></span><span id="tag" class="tag">範例</span>
+      </div>
+      <div class="tools">
+        <button id="layers" aria-controls="layer-menu" aria-expanded="false" disabled><svg aria-hidden="true"><use href="#i-layers"/></svg>圖層</button>
+        <span class="divider"></span>
+        <aside id="layer-menu" aria-labelledby="layer-title" hidden>
+          <div class="layer-head">
+            <h2 id="layer-title">預覽圖層</h2>
+            <small id="layer-count" aria-live="polite"></small>
+            <button id="layer-close" aria-label="關閉圖層"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+          <div class="layer-actions">
+            <button id="layers-all">全部顯示</button>
+            <button id="layers-profile">只看輪廓</button>
+            <small>線寬 mm</small>
+          </div>
+          <div id="layer-list"></div>
+          <p>此處只調整預覽，下載的圖檔會保留所有圖層。</p>
+        </aside>
+        <button id="zoom-out" title="縮小 (−)" aria-label="縮小"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+        <output id="zoom-level" aria-label="縮放比例">100%</output>
+        <button id="zoom-in" title="放大 (+)" aria-label="放大"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <span class="divider"></span>
+        <button id="fit" title="符合視窗 (0)" aria-label="符合視窗"><svg aria-hidden="true"><use href="#i-fit"/></svg></button>
+        <button id="expand" title="展開預覽" aria-label="展開預覽"><svg aria-hidden="true"><use href="#i-max"/></svg></button>
+      </div>
+    </div>
+    <div id="stage" tabindex="0" aria-label="圖面，使用加減鍵縮放、方向鍵平移，按 0 回到全圖">
+      <img id="sheet" alt="2D 加工圖" hidden draggable="false">
+      <div class="message" id="state" role="status">
+        <span class="spinner" id="spinner"></span>
+        <svg id="problem" hidden aria-hidden="true"><use href="#i-info"/></svg>
+        <strong id="state-title">正在載入範例</strong>
+        <p id="state-info"></p>
+        <button id="retry" hidden>重新嘗試</button>
+      </div>
+    </div>
+    <div class="status">
+      <span>第三角投影　·　mm　·　依 JIS B 0001 常用標註</span>
+      <div class="hint"><svg aria-hidden="true"><use href="#i-mouse"/></svg><span>滾輪縮放</span><svg aria-hidden="true"><use href="#i-pan"/></svg><span>拖曳平移</span></div>
+    </div>
+  </article>
+</main>
+<div id="overlay" hidden>放開以匯入 STEP 檔</div>
+<dialog id="guide" aria-labelledby="guide-title">
+  <div class="dialog-head"><h2 id="guide-title">操作說明</h2><button id="close" aria-label="關閉說明"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <dl>
+    <dt>匯入零件</dt><dd>選擇或拖入一個 STEP 或 STP 檔，限單一實體、40 MB 以內。組立件請先另存個別零件。</dd>
+    <dt>選擇方向</dt><dd>「自動選向」會依模型特徵安排視圖。「原始軸向」保留 STEP 的 XYZ 方向。兩者都以出圖後 XYZ 最小值作為孔表原點。匯入後切換方向會重新出圖，範例維持預設方向。</dd>
+    <dt>檢查圖面</dt><dd>用滾輪或雙指縮放，拖曳移動畫面。點選圖面後也能用 +、− 和方向鍵操作，按 0 顯示全圖，按 Esc 退出展開模式。</dd>
+    <dt>讀取 JIS 標註</dt><dd>4×⌀9 表示四個直徑 9 mm 的孔。2×⌀6 ↧10 表示兩個直徑 6 mm、深 10 mm 的盲孔。⌴ 表示平底沉孔，括號中的值為參考尺寸。請核對孔表及模型。</dd>
+    <dt>切換圖層</dt><dd>點「圖層」可逐層檢查線型、線寬和標註。「只看輪廓」僅顯示三視圖的外形線。「全部顯示」會復原預覽。下載的 CAD 檔保留所有圖層。</dd>
+    <dt>PDM 資料庫</dt><dd>登入 CP-PDM 請在 Windows 執行 connect_pdm.bat，在 Mac 執行 connect_pdm.command。先掃描最新發行版，再選擇同專案、圖號、版次的配對。核准後，已確認的尺寸樣式才會計入本機同類出圖。一般啟動僅顯示隔離的示範資料。</dd>
+    <dt>製圖學習</dt><dd>讀取本機 DWG 或 DXF，核准同類尺寸字高、圖層色號和複核筆記。「雲端複核」可手動複製摘要至公司核准的服務。Mac 也可用 connect_ai.command 設定連線。請先核對摘要與公司資料政策。</dd>
+    <dt>下載檔案</dt><dd>下載 DXF 後可在 CAD 軟體編修，也能用 PDF 檢視列印。通過 DWG 轉檔檢查時，畫面會提供 DWG 下載。ZIP 包含所有輸出檔案。</dd>
+  </dl>
+  <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg>零件類型旁的百分比為模型分類票數占比。僅列出能辨識的完整軸向圓柱孔。加工圖為初稿，請先確認孔位、尺寸、公差及製程需求。</p>
+</dialog>
+<dialog id="studio" aria-labelledby="studio-title">
+  <div class="dialog-head">
+    <div><h2 id="studio-title">製圖學習</h2><span class="muted" id="studio-part"></span></div>
+    <button id="dismiss" aria-label="關閉製圖學習"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <nav aria-label="製圖學習功能">
+    <button data-page="learn" aria-pressed="true">參考圖與樣式</button>
+    <button data-page="review" aria-pressed="false">雲端複核</button>
+    <button data-page="history" aria-pressed="false" id="library-count">已核准</button>
+  </nav>
+  <div id="studio-body">
+    <div id="learn" class="pane">
+      <div class="spread"><h3>讀取公司加工圖</h3><small>只在本機分析</small></div>
+      <input type="file" id="reference" accept=".dxf,.dwg" hidden>
+      <button id="ref-open"><svg aria-hidden="true"><use href="#i-upload"/></svg><span>選擇 DWG 或 DXF 參考圖</span></button>
+      <p id="ref-hint">請選同類零件，優先使用同圖號、同版次。最多 40 MiB。也可直接輸入樣式。</p>
+      <details id="ref-detail" hidden><summary>檢視圖層統計</summary>
+        <div class="ref-scroll"><table><thead><tr><th>圖層</th><th>圖元</th><th>尺寸</th><th>ACI</th><th>線寬 mm</th></tr></thead><tbody id="ref-table"></tbody></table></div>
+        <p id="ref-notes"></p></details>
+      <div class="spread"><label class="check"><input type="checkbox" id="use-style">記住這組尺寸樣式</label><small id="observed"></small></div>
+      <div class="fields">
+        <label>尺寸字高（mm）<select id="height"><option value="3.5">3.5</option><option value="2.5">2.5</option></select></label>
+        <label>DIM 圖層色號（ACI）<input type="number" id="aci" min="1" max="255" step="1" value="150"></label>
+      </div>
+      <p>同類零件沿用核准次數最多的組合，同票採最新一筆。ACI 影響 CAD 圖層，預覽與 PDF 沿用列印色。</p>
+      <label>複核筆記 <small>僅供參考，文字不會自動改圖</small>
+        <textarea id="rule" maxlength="600" rows="3" placeholder="例如，板件以左下角為孔位基準，盲孔需核對有效深度。"></textarea>
+      </label>
+      <div class="spread"><button class="outline" id="to-cloud">先請 AI 複核</button><button id="save-record" class="active-btn">核准並存到本機</button></div>
+    </div>
+    <div id="review" class="pane" hidden>
+      <label>選擇服務<select id="provider">
+        <option value="manual">手動複製至公司聊天視窗</option>
+        <option value="codex">GPT · Codex 登入</option>
+        <option value="grok">Grok · Grok CLI 登入</option>
+        <option value="openbot">OpenBot · 指定代理</option>
+        <option value="openai">OpenAI API · 另計費</option>
+        <option value="xai">Grok API · 另計費</option>
+      </select></label>
+      <p id="provider-help"></p>
+      <div class="spread"><label for="prompt">確認送出內容</label><button id="reset-prompt">重建摘要</button></div>
+      <textarea id="prompt" spellcheck="false" rows="7" maxlength="5000"></textarea>
+      <label class="check"><input type="checkbox" id="include-notes">加入同類最近 3 筆核准筆記（會重建摘要）</label>
+      <p>預設摘要不含原始圖檔、圖號、公司圖層名稱、工件尺寸或座標。請先檢查文字，並遵守公司資料政策。服務可能保存對話或計入用量。</p>
+      <label class="check" id="consent-row" hidden><input type="checkbox" id="consent">我已確認摘要和接收服務，獲准傳送以上文字。</label>
+      <div class="spread"><button class="outline" id="copy-prompt">複製摘要</button><button id="send-review" class="active-btn" disabled>送出複核</button></div>
+      <div id="answer-box" hidden><h3 id="answer-label">複核建議</h3><div id="answer"></div>
+        <button class="outline" id="use-answer">帶入筆記並編輯</button></div>
+    </div>
+    <div id="history" class="pane" hidden>
+      <h3 id="active-profile"></h3>
+      <p>只顯示目前零件類別。刪除紀錄會重新計算樣式，不會刪除原始圖檔。複核筆記預設留在本機。</p>
+      <div id="entries"></div>
+      <div class="spread"><button class="outline" id="to-learn">新增範例</button><button class="outline" id="export-cases">匯出筆記範例 .jsonl</button></div>
+      <p>匯出目前類別的特徵摘要及已核准筆記，供整理訓練資料。未填筆記的紀錄會略過。筆記可能包含機密，請留在公司核准的位置。</p>
+    </div>
+  </div>
+  <div id="teach-msg" role="status" aria-live="polite"></div>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const stage = $('stage'), sheet = $('sheet'), viewer = $('viewer');
+const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+let scale = 1, dx = 0, dy = 0;
+const pointers = new Map();
+function render() {
+  const ready = !sheet.hidden;
+  $('zoom-level').value = ready ? Math.round(100 * scale) + '%' : '—';
+  $('fit').disabled = !ready;
+  $('zoom-out').disabled = !ready || scale <= .25;
+  $('zoom-in').disabled = !ready || scale >= 12;
+  if (!ready) return;
+  const w = stage.clientWidth, h = stage.clientHeight;
+  const pad = clamp(w*.031, 12, 40);
+  const unit = Math.min((w-2*pad)/sheet.naturalWidth, (h-2*pad)/sheet.naturalHeight);
+  const width = sheet.naturalWidth * unit * scale, height = sheet.naturalHeight * unit * scale;
+  const mx = Math.max(0, (width - w)/2 + pad), my = Math.max(0, (height - h)/2 + pad);
+  dx = clamp(dx, -mx, mx); dy = clamp(dy, -my, my);
+  Object.assign(sheet.style,{width:width+'px',height:height+'px',left:(w/2+dx)+'px',top:(h/2+dy)+'px'});
+}
+function fit() { scale = 1; dx = dy = 0; render(); }
+function zoom(factor,x=0,y=0) {
+  const value = clamp(scale * factor, .25, 12);
+  dx = x + (dx-x)*value/scale;
+  dy = y + (dy-y)*value/scale;
+  scale = value;
+  render();
+}
+$('zoom-in').onclick = () => zoom(1.25);
+$('zoom-out').onclick = () => zoom(.8);
+$('fit').onclick = fit;
+function expand() {
+  const large = viewer.classList.toggle('expanded');
+  const title = large ? '退出展開 (Esc)' : '展開預覽';
+  $('expand').title = title;
+  $('expand').setAttribute('aria-label', title);
+  $('expand').querySelector('use').setAttribute('href',large?'#i-min':'#i-max');
+  document.querySelector('.sidebar').inert = large;
+  document.querySelector('header').inert = large;
+  document.body.style.overflow = large ? 'hidden' : '';
+  stage.focus({preventScroll:true});
+}
+$('expand').onclick = expand;
+new ResizeObserver(render).observe(stage);
+document.addEventListener('keydown', e => {
+  if (e.key==='Escape' && !layerMenu.hidden) return $('layer-close').click();
+  if (e.key==='Escape' && viewer.classList.contains('expanded')) expand();
+});
+stage.onkeydown = e => {
+  if (sheet.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  switch(e.key) {
+    case '+': case '=': zoom(1.25); break;
+    case '-': zoom(.8); break;
+    case '0': fit(); break;
+    case 'ArrowLeft': dx+=40; break;
+    case 'ArrowRight': dx-=40; break;
+    case 'ArrowUp': dy+=40; break;
+    case 'ArrowDown': dy-=40; break;
+    default:return;
+  }
+  e.preventDefault();render();
+};
+function point(e) {
+  const rect=stage.getBoundingClientRect();
+  return [e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2];
+}
+stage.addEventListener('wheel',e => {
+  if (sheet.hidden) return;
+  e.preventDefault();
+  zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode ? 16 : 1),-200,200)*.002),...point(e));
+},{passive:false});
+stage.ondblclick = e => { if (!sheet.hidden) scale>1 ? fit() : zoom(2,...point(e)); };
+stage.onpointerdown = e => {
+  if (e.button!==0 || sheet.hidden || pointers.size>=2) return;
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('dragging');
+  pointers.set(e.pointerId,point(e));
+};
+stage.onpointermove = e => {
+  if (!pointers.has(e.pointerId)) return;
+  const [oldX,oldY]=pointers.get(e.pointerId), [x,y]=point(e);
+  pointers.set(e.pointerId,[x,y]);
+  if (pointers.size===1) {dx+=x-oldX; dy+=y-oldY; render();return;}
+  const other = [...pointers.entries()].find(([id])=>id!==e.pointerId)[1];
+  const base = Math.hypot(other[0]-oldX,other[1]-oldY);
+  if (base>0) zoom(Math.hypot(other[0]-x,other[1]-y)/base,...other);
+};
+stage.onlostpointercapture = e => {
+  pointers.delete(e.pointerId);
+  if (!pointers.size) stage.classList.remove('dragging');
+};
+const families = {plate:'板件',block:'塊件',shaft:'軸件',flange:'法蘭',other:'其他'};
+const layerMenu = $('layer-menu'), layerButton = $('layers');
+const layerInfo = {
+  PROFILE:['外形線',.50], HIDDEN:['隱藏線',.25,'4 2'], CENTER:['中心線',.25,'11 2 2 2'],
+  DIM:['尺寸',.25], 'HOLE-CALL':['孔徑及孔深',.25], 'HOLE-ID':['孔號',.25], ISO:['等角圖',.35],
+  FRAME:['圖框',.50], TABLE:['孔表',.25], TEXT:['視圖名稱與圖欄',.25], NOTE:['備註',.25]
+};
+let previewXML, layerSet=[];
+function showLayers(open) {
+  layerMenu.hidden=!open;
+  layerButton.setAttribute('aria-expanded', String(open));
+  if (open) {
+    $('layer-list').scrollTop=0;
+    $('layer-close').focus({preventScroll:true});
+    if (!viewer.classList.contains('expanded') && window.innerWidth <= 800) {
+      viewer.scrollIntoView({block:'start'});
+    }
+  }
+}
+layerButton.onclick=()=>showLayers(layerMenu.hidden);
+$('layer-close').onclick=()=>{ showLayers(false); layerButton.focus({preventScroll:true}); };
+document.addEventListener('pointerdown', e=>{
+  if (!layerMenu.hidden && !layerMenu.contains(e.target) && !layerButton.contains(e.target)) showLayers(false);
+});
+document.addEventListener('focusin', e=>{
+  if (!layerMenu.hidden && !layerMenu.contains(e.target) && !layerButton.contains(e.target)) showLayers(false);
+});
+function applyLayers() {
+  let visible=0;
+  for (const {box,groups} of layerSet) {
+    if (box.checked) visible++;
+    for (const group of groups) {
+      if (box.checked) group.removeAttribute('display');
+      else group.setAttribute('display','none');
+    }
+  }
+  layerButton.classList.toggle('filtered',visible!==layerSet.length);
+  $('layer-count').textContent='已顯示 '+visible+' / '+layerSet.length;
+  // Render a separate image. Never insert imported SVG nodes into the UI.
+  const text=new XMLSerializer().serializeToString(previewXML);
+  sheet.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(text);
+}
+function selectLayers(profileOnly) {
+  for (const {box,id} of layerSet) box.checked=!profileOnly || id==='PROFILE';
+  applyLayers();
+}
+$('layers-all').onclick=()=>selectLayers(false);
+$('layers-profile').onclick=()=>selectLayers(true);
+function loadLayers(url) {
+  if (!url.startsWith('data:image/svg+xml;base64,')) return;
+  const binary=atob(url.split(',')[1]);
+  const source=new TextDecoder().decode(Uint8Array.from(binary,c=>c.charCodeAt(0)));
+  previewXML=new DOMParser().parseFromString(source,'image/svg+xml');
+  const groups=[...previewXML.querySelectorAll('g[data-layer]')];
+  for (const [id,[label,weight,dash]] of Object.entries(layerInfo)) {
+    const matches=groups.filter(g=>g.getAttribute('data-layer').toUpperCase()===id);
+    if (!matches.length) continue;
+    const color=matches[0].getAttribute('data-color') || '#1d3e42';
+    const row=document.createElement('label');
+    row.className='layer-row';
+    const box=document.createElement('input');
+    box.type='checkbox'; box.checked=true; box.value=id;
+    box.setAttribute('aria-label',label);
+    box.addEventListener('change',applyLayers);
+    const sample=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    sample.setAttribute('aria-hidden','true');
+    const line=document.createElementNS(sample.namespaceURI,'path');
+    line.setAttribute('d','M0 5H32');
+    line.setAttribute('stroke',/^#[a-f0-9]{6}$/i.test(color) ? color : '#1d3e42');
+    line.setAttribute('stroke-width',weight*6);
+    if (dash) line.setAttribute('stroke-dasharray',dash);
+    sample.append(line);
+    const code=document.createElement('small'), width=document.createElement('span');
+    code.textContent=id;
+    width.className='weight'; width.textContent=weight.toFixed(2);
+    row.append(box,sample,label,code,width);
+    $('layer-list').append(row);
+    layerSet.push({box,id,groups:matches});
+  }
+  $('layer-count').textContent='已顯示 '+layerSet.length+' / '+layerSet.length;
+  $('layers-profile').disabled=!layerSet.some(l=>l.id==='PROFILE');
+  layerButton.disabled=layerSet.length===0;
+}
+function clearLayers() {
+  showLayers(false);
+  layerButton.disabled=true;
+  layerButton.classList.remove('filtered');
+  layerSet=[];
+  previewXML=null;
+  $('layer-list').replaceChildren();
+}
+
+let current=null, request;
+function downloads(data) {
+  const base = data.name.replace(/\.(step|stp)$/i,'').replace(/[\\/:*?"<>|]/g,'_') || 'drawing';
+  for (const [ext,label,icon] of [
+    ['dxf','下載 DXF','download'],['dwg','DWG','cube'],['pdf','PDF','file'],['zip','ZIP','zip']
+  ]) {
+    const url = data.files[ext];
+    if (!url || !url.startsWith('data:')) continue;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = base+'.'+ext;
+    link.setAttribute('aria-label', '下載 '+ext.toUpperCase());
+    link.title = ext==='zip' ? '下載全部圖檔' : link.download;
+    if (ext==='dxf') link.className='primary';
+    link.innerHTML = '<svg aria-hidden="true"><use href="#i-'+icon+'"/></svg>'+label;
+    $('downloads').append(link);
+  }
+}
+function filename(name) { $('filename').textContent=name; $('filename').title=name; }
+function display(data) {
+  teaching.loaded(data);
+  loadLayers(data.preview);
+  filename(data.name);
+  $('family').textContent=families[data.family] || '其他';
+  $('score').textContent=Number.isFinite(data.score)?Math.round(100*data.score)+'%':'';
+  $('holes').textContent=data.hole_count;
+  data.size.forEach((v,i)=>{$('xyz'[i]).textContent=Number(Number(v).toFixed(3)).toString();});
+  const warnings = data.warnings || [];
+  const alerts = warnings.filter(message => !message.startsWith('加工前'));
+  $('warnings').hidden=!alerts.length;
+  $('warnings').textContent=alerts.join('\n');
+  $('note').textContent=warnings.filter(message=>message.startsWith('加工前')).join(' ') ||
+    '加工前請核對尺寸、孔位、公差與材料。';
+  downloads(data);
+  $('state').hidden=true;
+  $('results').hidden=false;
+  sheet.hidden=false;
+  stage.classList.add('ready');
+  fit();
+}
+function loading(file) {
+  teaching.clear();
+  clearLayers();
+  filename(file ? file.name : '範例零件');
+  $('sample').hidden=!file;
+  $('tag').hidden=!!file;
+  $('pick').classList.toggle('has-file',!!file);
+  $('drop-icon').setAttribute('href',file?'#i-cube':'#i-upload');
+  $('drop-title').textContent=file ? file.name : '選擇或拖曳 STEP 檔';
+  $('drop-hint').textContent=file ? '點選或拖曳以更換零件' : '.step / .stp　單一實體　上限 40 MB';
+  sheet.hidden=true;
+  sheet.removeAttribute('src');
+  stage.classList.remove('ready','dragging');
+  pointers.clear();
+  fit();
+  $('results').hidden=true;
+  $('downloads').replaceChildren();
+  $('state').hidden=false;
+  $('spinner').hidden=false;
+  $('retry').hidden=$('problem').hidden=true;
+  $('state-title').textContent=file ? '正在辨識零件並繪製視圖' : '正在載入範例';
+  $('state-info').textContent='';
+}
+function problem(message, invalid) {
+  $('spinner').hidden=true;
+  $('retry').hidden=$('problem').hidden=false;
+  $('state-title').textContent=invalid ? '無法匯入檔案' : (current?'無法產生加工圖':'無法載入範例');
+  $('state-info').textContent=message;
+  $('retry').textContent=invalid?'選擇其他檔案':'重新嘗試';
+  $('retry').onclick = invalid ? ()=>$('input').click() : ()=>convert(current);
+}
+async function convert(file, multiple=false) {
+  request?.abort();
+  const controller = new AbortController();
+  request = controller;
+  current=file;
+  loading(file);
+  if (multiple) return problem('請一次選擇一個零件。',true);
+  if (file && !/\.(step|stp)$/i.test(file.name)) return problem('支援的副檔名為 .step 或 .stp。',true);
+  if (file && (!file.size || file.size>40*1024*1024)) return problem('請選擇內容不為空、大小在 40 MB 以內的檔案。',true);
+  const orientation = document.querySelector('input[name="orientation"]:checked').value;
+  const url = file ? '/api/convert?'+new URLSearchParams({name:file.name,orientation}) : '/api/sample';
+  try {
+    const response = await fetch(url,{signal:controller.signal,method:file?'POST':'GET',body:file || undefined});
+    const data = await response.json();
+    if (controller.signal.aborted) return;
+    if (!response.ok || data.error) return problem(data.error || '服務無法完成此要求，請稍後重試。');
+    if (!data.preview?.startsWith('data:image/')) return problem('預覽資料不完整，請重新產生圖檔。');
+    sheet.src=data.preview;
+    await sheet.decode();
+    if (!controller.signal.aborted) display(data);
+  } catch(error) {
+    if (!controller.signal.aborted) problem(error instanceof TypeError ? '無法連線到轉圖服務，請確認服務仍在執行。' : '無法讀取轉圖結果，請重新嘗試。');
+  }
+}
+$('pick').onclick = ()=>$('input').click();
+$('input').onchange = e=>{
+  const file=e.target.files[0];
+  if (file) convert(file);
+  e.target.value='';
+};
+$('sample').onclick = ()=>{
+  document.querySelector('input[value="auto"]').checked=true;
+  convert(null);
+};
+document.querySelectorAll('input[name="orientation"]').forEach(radio=>{
+  radio.onchange=()=>{if (current) convert(current);};
+});
+let dragCount=0;
+document.addEventListener('dragenter',e=>{
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault(); dragCount++; $('overlay').hidden=false;
+});
+document.addEventListener('dragover',e=>{
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();e.dataTransfer.dropEffect='copy';
+});
+document.addEventListener('dragleave',()=>{
+  dragCount=Math.max(0,dragCount-1);
+  if (!dragCount) $('overlay').hidden=true;
+});
+document.addEventListener('drop',e=>{
+  e.preventDefault();dragCount=0;$('overlay').hidden=true;
+  const files=e.dataTransfer.files;
+  if ($('studio').open || $('pdm-dialog')?.open) return;
+  if (files.length) convert(files[0],files.length>1);
+});
+$('help').onclick=()=>$('guide').showModal();
+$('close').onclick=()=>$('guide').close();
+</script>
+<script src="/session.js"></script>
+<script src="/teach.js"></script>
+<script src="/pdm.js"></script>
+<script>convert(null);</script>
+</body>
+</html>

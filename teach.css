@@ -1,0 +1,55 @@
+#teach{background:var(--wash);color:#00645e;padding-inline:13px}
+#teach:hover:enabled{background:#d8efeb}
+#studio{padding:0;width:min(600px,95vw);max-height:92vh;max-height:92dvh}
+#studio[open]{display:flex;flex-direction:column}
+#studio .dialog-head{padding:20px 24px 12px}
+#studio h2{font-size:20px}
+#studio .muted,#studio small,#studio p{color:var(--sub);font-size:13px;line-height:1.65;font-weight:400}
+#studio h3{font-size:15px;margin:0}
+#studio nav{display:flex;gap:16px;padding-inline:24px;border-bottom:1px solid var(--line)}
+#studio nav button{padding:10px 2px;color:var(--sub);border-radius:0;border-bottom:3px solid transparent}
+#studio nav [aria-pressed=true]{border-color:var(--teal);color:var(--teal);font-weight:650}
+#studio-body{overflow:auto;padding:20px 24px 6px;scrollbar-width:thin}
+#studio .pane,#studio label,#answer-box{display:grid;gap:12px}
+#studio label{gap:5px;font-weight:600}
+#studio .spread{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#studio .outline,#ref-open{border:1px solid #bfcecf;color:#005d59}
+#studio .active-btn{background:var(--teal);color:white;padding:10px 16px}
+#studio .active-btn:enabled:hover{background:#005952}
+#studio button:disabled{cursor:default;opacity:.45}
+#studio #ref-open{border:1px dashed #86b5b1;padding-block:16px;background:#f4fbfa}
+#studio #ref-open:hover{background:var(--wash)}
+#studio #ref-open span{overflow:hidden;text-overflow:ellipsis}
+#studio label.check{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
+#studio input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--teal);flex-shrink:0}
+#studio .fields{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+#studio textarea,#studio select,#studio input[type=number]{box-sizing:border-box;width:100%;border:1px solid #b4c8ca;background:white;min-width:0;color:var(--ink);font-family:inherit;font-weight:400;font-size:14px;line-height:1.6;resize:vertical;border-radius:7px;padding:8px 10px}
+#studio :is(textarea,select,input):focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+#studio #rule{min-height:76px}
+#studio label:has(#rule){display:block}
+#studio #rule{margin-top:6px;display:block}
+#studio #ref-hint{margin-top:-6px}
+#studio summary,#reset-prompt{color:var(--teal);cursor:pointer;font-size:13px}
+#studio details{min-width:0}
+#studio .ref-scroll{max-height:160px;overflow:auto}
+#studio table{width:100%;font-size:13px;border-collapse:collapse}
+#studio td,#studio th{padding:5px;border-bottom:1px solid var(--line);text-align:right}
+#studio th:first-child,#studio td:first-child{text-align:left;overflow-wrap:anywhere}
+#studio .pane>*{min-width:0}
+#studio nav button{transition:none}
+#studio #prompt{min-height:155px}
+#studio #provider-help,#studio #answer,#studio #active-profile{background:#f0f7f6;padding:12px;border-radius:8px}
+#studio #answer,#studio .entry{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+#studio .entry{padding:12px 0;border-top:1px solid var(--line)}
+#studio .entry button{font-size:13px;color:#993e2e}
+#teach-msg{margin:0 24px;line-height:1.5;font-size:13px;color:var(--teal);padding:12px 0;overflow-wrap:anywhere}
+#teach-msg.bad{color:#a83626}
+@media(max-width:550px){
+  #studio-body,#studio nav,#studio .dialog-head{padding-inline:14px}
+  #studio nav{gap:10px}
+  #studio nav button{font-size:13px}
+  #teach{padding-inline:6px}
+  #teach svg{display:none}
+  .brand>svg{display:none}
+  header,.actions{gap:4px}
+}

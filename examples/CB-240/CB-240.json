@@ -1,0 +1,261 @@
+{
+  "units": "mm",
+  "projection": "third-angle",
+  "size": [
+    240.0,
+    160.0,
+    32.0
+  ],
+  "orientation": "auto",
+  "rotations_deg": [
+    [
+      "X",
+      90
+    ],
+    [
+      "X",
+      180
+    ]
+  ],
+  "origin_after_rotation": [
+    -120.0,
+    -80.0,
+    -16.000000000000036
+  ],
+  "family": "plate",
+  "score": 0.923,
+  "predicted_source_axis": "Y",
+  "hole_count": 4,
+  "holes": [
+    {
+      "axis": "Z",
+      "center": [
+        28.0,
+        16.0,
+        29.00000000000005
+      ],
+      "diameter": 14.0,
+      "depth": 6.0,
+      "kind": "BORE",
+      "side": "+",
+      "id": "H01",
+      "u": 28.0,
+      "v": 16.0,
+      "low": 26.00000000000005,
+      "high": 32.00000000000005
+    },
+    {
+      "axis": "Z",
+      "center": [
+        28.0,
+        16.0,
+        13.00000000000005
+      ],
+      "diameter": 9.0,
+      "depth": 26.0,
+      "kind": "BORE",
+      "side": "both",
+      "id": "H01",
+      "u": 28.0,
+      "v": 16.0,
+      "low": 4.973799150320701e-14,
+      "high": 26.00000000000005
+    },
+    {
+      "axis": "Z",
+      "center": [
+        212.0,
+        16.0,
+        29.00000000000005
+      ],
+      "diameter": 14.0,
+      "depth": 6.0,
+      "kind": "BORE",
+      "side": "+",
+      "id": "H02",
+      "u": 212.0,
+      "v": 16.0,
+      "low": 26.00000000000005,
+      "high": 32.00000000000005
+    },
+    {
+      "axis": "Z",
+      "center": [
+        212.0,
+        16.0,
+        13.00000000000005
+      ],
+      "diameter": 9.0,
+      "depth": 26.0,
+      "kind": "BORE",
+      "side": "both",
+      "id": "H02",
+      "u": 212.0,
+      "v": 16.0,
+      "low": 4.973799150320701e-14,
+      "high": 26.00000000000005
+    },
+    {
+      "axis": "Z",
+      "center": [
+        28.0,
+        144.0,
+        29.00000000000002
+      ],
+      "diameter": 14.0,
+      "depth": 6.0,
+      "kind": "BORE",
+      "side": "+",
+      "id": "H03",
+      "u": 28.0,
+      "v": 144.0,
+      "low": 26.00000000000002,
+      "high": 32.00000000000002
+    },
+    {
+      "axis": "Z",
+      "center": [
+        28.0,
+        144.0,
+        13.000000000000021
+      ],
+      "diameter": 9.0,
+      "depth": 26.0,
+      "kind": "BORE",
+      "side": "both",
+      "id": "H03",
+      "u": 28.0,
+      "v": 144.0,
+      "low": 2.1316282072803006e-14,
+      "high": 26.00000000000002
+    },
+    {
+      "axis": "Z",
+      "center": [
+        212.0,
+        144.0,
+        29.00000000000002
+      ],
+      "diameter": 14.0,
+      "depth": 6.0,
+      "kind": "BORE",
+      "side": "+",
+      "id": "H04",
+      "u": 212.0,
+      "v": 144.0,
+      "low": 26.00000000000002,
+      "high": 32.00000000000002
+    },
+    {
+      "axis": "Z",
+      "center": [
+        212.0,
+        144.0,
+        13.000000000000021
+      ],
+      "diameter": 9.0,
+      "depth": 26.0,
+      "kind": "BORE",
+      "side": "both",
+      "id": "H04",
+      "u": 212.0,
+      "v": 144.0,
+      "low": 2.1316282072803006e-14,
+      "high": 26.00000000000002
+    }
+  ],
+  "turning_axis": null,
+  "outer_sections": [],
+  "warnings": [
+    "階梯孔或特殊孔口按圓柱段列出。請核對階深、錐面與孔底。",
+    "加工前請確認尺寸、公差、螺紋、材質與表面要求。"
+  ],
+  "name": "CB-240.step",
+  "callouts": [
+    {
+      "ids": [
+        "H01",
+        "H02",
+        "H03",
+        "H04"
+      ],
+      "text": "4×⌀9 ⌴⌀14 ↧6"
+    }
+  ],
+  "drafting_reference": "JIS B 0001:2019",
+  "drawing_status": "REVIEW",
+  "layers": {
+    "PROFILE": {
+      "aci": 7,
+      "lineweight_mm": 0.5,
+      "linetype": "Continuous",
+      "print_color": "#102536"
+    },
+    "HIDDEN": {
+      "aci": 8,
+      "lineweight_mm": 0.25,
+      "linetype": "JIS-HIDDEN",
+      "print_color": "#5b6d7d"
+    },
+    "CENTER": {
+      "aci": 4,
+      "lineweight_mm": 0.25,
+      "linetype": "JIS-CENTER",
+      "print_color": "#008486"
+    },
+    "DIM": {
+      "aci": 150,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#174f9b"
+    },
+    "HOLE-CALL": {
+      "aci": 30,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#a9470c"
+    },
+    "HOLE-ID": {
+      "aci": 3,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#007261"
+    },
+    "ISO": {
+      "aci": 9,
+      "lineweight_mm": 0.35,
+      "linetype": "Continuous",
+      "print_color": "#324759"
+    },
+    "FRAME": {
+      "aci": 252,
+      "lineweight_mm": 0.5,
+      "linetype": "Continuous",
+      "print_color": "#1d3649"
+    },
+    "TABLE": {
+      "aci": 163,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#2a4c66"
+    },
+    "TEXT": {
+      "aci": 142,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#153b48"
+    },
+    "NOTE": {
+      "aci": 94,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#3d5c60"
+    }
+  },
+  "plot_scale": 0.5,
+  "sheet_mm": [
+    420,
+    297
+  ],
+  "dwg_verified": true
+}

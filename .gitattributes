@@ -1,0 +1,15 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.command text eol=lf
+# Keep the actual CRLF bytes in source ZIP downloads and checkouts alike.
+*.bat -text -eol whitespace=cr-at-eol
+*.step -text
+*.dxf -text
+*.dwg binary
+*.pdf binary
+*.zip binary
+*.png binary
+*.csv -text
+/examples/** -text
+# Generated exchange formats retain CAD whitespace exactly.
+/examples/** -whitespace

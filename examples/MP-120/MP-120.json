@@ -1,0 +1,247 @@
+{
+  "units": "mm",
+  "projection": "third-angle",
+  "size": [
+    120.0,
+    80.0,
+    16.0
+  ],
+  "orientation": "auto",
+  "rotations_deg": [],
+  "origin_after_rotation": [
+    -60.0,
+    -40.0,
+    0.0
+  ],
+  "family": "plate",
+  "score": 0.923,
+  "predicted_source_axis": "Z",
+  "hole_count": 7,
+  "holes": [
+    {
+      "axis": "Z",
+      "center": [
+        12.0,
+        12.0,
+        8.0
+      ],
+      "diameter": 9.0,
+      "depth": 16.0,
+      "kind": "THRU",
+      "side": "both",
+      "id": "H01",
+      "u": 12.0,
+      "v": 12.0,
+      "low": 0.0,
+      "high": 16.0
+    },
+    {
+      "axis": "Z",
+      "center": [
+        108.0,
+        12.0,
+        8.0
+      ],
+      "diameter": 9.0,
+      "depth": 16.0,
+      "kind": "THRU",
+      "side": "both",
+      "id": "H02",
+      "u": 108.0,
+      "v": 12.0,
+      "low": 0.0,
+      "high": 16.0
+    },
+    {
+      "axis": "Z",
+      "center": [
+        32.0,
+        40.0,
+        11.0
+      ],
+      "diameter": 6.0,
+      "depth": 10.0,
+      "kind": "BLIND",
+      "side": "+",
+      "id": "H03",
+      "u": 32.0,
+      "v": 40.0,
+      "low": 6.0,
+      "high": 16.0
+    },
+    {
+      "axis": "Z",
+      "center": [
+        60.0,
+        40.0,
+        8.0
+      ],
+      "diameter": 32.0,
+      "depth": 16.0,
+      "kind": "THRU",
+      "side": "both",
+      "id": "H04",
+      "u": 60.0,
+      "v": 40.0,
+      "low": 0.0,
+      "high": 16.0
+    },
+    {
+      "axis": "Z",
+      "center": [
+        88.0,
+        40.0,
+        11.0
+      ],
+      "diameter": 6.0,
+      "depth": 10.0,
+      "kind": "BLIND",
+      "side": "+",
+      "id": "H05",
+      "u": 88.0,
+      "v": 40.0,
+      "low": 6.0,
+      "high": 16.0
+    },
+    {
+      "axis": "Z",
+      "center": [
+        12.0,
+        68.0,
+        8.0
+      ],
+      "diameter": 9.0,
+      "depth": 16.0,
+      "kind": "THRU",
+      "side": "both",
+      "id": "H06",
+      "u": 12.0,
+      "v": 68.0,
+      "low": 0.0,
+      "high": 16.0
+    },
+    {
+      "axis": "Z",
+      "center": [
+        108.0,
+        68.0,
+        8.0
+      ],
+      "diameter": 9.0,
+      "depth": 16.0,
+      "kind": "THRU",
+      "side": "both",
+      "id": "H07",
+      "u": 108.0,
+      "v": 68.0,
+      "low": 0.0,
+      "high": 16.0
+    }
+  ],
+  "turning_axis": null,
+  "outer_sections": [],
+  "warnings": [
+    "加工前請確認尺寸、公差、螺紋、材質與表面要求。"
+  ],
+  "name": "MP-120.step",
+  "callouts": [
+    {
+      "ids": [
+        "H01",
+        "H02",
+        "H06",
+        "H07"
+      ],
+      "text": "4×⌀9"
+    },
+    {
+      "ids": [
+        "H03",
+        "H05"
+      ],
+      "text": "2×⌀6 ↧10"
+    },
+    {
+      "ids": [
+        "H04"
+      ],
+      "text": "⌀32"
+    }
+  ],
+  "drafting_reference": "JIS B 0001:2019",
+  "drawing_status": "REVIEW",
+  "layers": {
+    "PROFILE": {
+      "aci": 7,
+      "lineweight_mm": 0.5,
+      "linetype": "Continuous",
+      "print_color": "#102536"
+    },
+    "HIDDEN": {
+      "aci": 8,
+      "lineweight_mm": 0.25,
+      "linetype": "JIS-HIDDEN",
+      "print_color": "#5b6d7d"
+    },
+    "CENTER": {
+      "aci": 4,
+      "lineweight_mm": 0.25,
+      "linetype": "JIS-CENTER",
+      "print_color": "#008486"
+    },
+    "DIM": {
+      "aci": 150,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#174f9b"
+    },
+    "HOLE-CALL": {
+      "aci": 30,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#a9470c"
+    },
+    "HOLE-ID": {
+      "aci": 3,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#007261"
+    },
+    "ISO": {
+      "aci": 9,
+      "lineweight_mm": 0.35,
+      "linetype": "Continuous",
+      "print_color": "#324759"
+    },
+    "FRAME": {
+      "aci": 252,
+      "lineweight_mm": 0.5,
+      "linetype": "Continuous",
+      "print_color": "#1d3649"
+    },
+    "TABLE": {
+      "aci": 163,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#2a4c66"
+    },
+    "TEXT": {
+      "aci": 142,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#153b48"
+    },
+    "NOTE": {
+      "aci": 94,
+      "lineweight_mm": 0.25,
+      "linetype": "Continuous",
+      "print_color": "#3d5c60"
+    }
+  },
+  "plot_scale": 1,
+  "sheet_mm": [
+    420,
+    297
+  ],
+  "dwg_verified": true
+}

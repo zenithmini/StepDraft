@@ -1,0 +1,234 @@
+"""Private local UI for StepDraft. CAD parsing runs in a disposable process."""
+import argparse
+from base64 import b64encode
+from collections import Counter
+import learning
+import references
+import secrets
+import pdm
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import BoundedSemaphore
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parent
+MAX_BYTES = 40*1024*1024
+CAPACITY = BoundedSemaphore(1)
+TYPES = {"dxf":"application/octet-stream","dwg":"application/octet-stream",
+         "pdf":"application/pdf","zip":"application/zip","svg":"image/svg+xml"}
+
+
+def data_url(path):
+    return "data:"+TYPES[path.suffix[1:]]+";base64,"+b64encode(path.read_bytes()).decode("ascii")
+
+
+def results(folder):
+    info = next(folder.glob("*.json"))
+    meta = json.loads(info.read_text(encoding="utf-8"))
+    data = {k:meta[k] for k in ("name","size","hole_count","warnings","family","score")}
+    data["style"] = meta.get("dimension_style", learning.DEFAULT)
+    data["bore_types"] = dict(Counter(h["kind"] for h in meta.get("holes", [])))
+    data["preview"] = data_url(info.with_suffix(".svg"))
+    data["files"] = {k:data_url(info.with_suffix("."+k)) for k in ("dxf","dwg","pdf","zip")
+                     if info.with_suffix("."+k).is_file()}
+    return data
+
+
+def process(payload, filename, orientation):
+    with tempfile.TemporaryDirectory(prefix="stepdraft-") as tmp:
+        folder = Path(tmp)
+        source = folder / "part.step"
+        source.write_bytes(payload)
+        (folder/"name.txt").write_text(filename,encoding="utf-8")
+        result = subprocess.run([sys.executable, "-X", "utf8", str(ROOT/"convert.py"),"--job",
+                                 "--orientation",orientation,str(source)],
+                                cwd=folder,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        if result.returncode:
+            details = folder/"error.txt"
+            if details.is_file():
+                raise ValueError(details.read_text(encoding="utf-8")[:240])
+            raise ValueError("模型處理失敗。請確認為單一有效實體，或簡化複雜曲面後再試。")
+        return results(folder/"result")
+
+
+class Service(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        # Avoid keeping uploaded part names in HTTP access logs.
+        pass
+
+    def respond(self, value, status=200, mime="application/json; charset=utf-8"):
+        body = value if isinstance(value,bytes) else json.dumps(value, ensure_ascii=False).encode()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type",mime)
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def local_host(self):
+        return (self.server.server_address[0] == "127.0.0.1" and
+                self.headers.get("Host") in (f"127.0.0.1:{self.server.server_port}",
+                                            f"localhost:{self.server.server_port}"))
+
+    def do_GET(self):
+        if not self.local_host():
+            return self.respond({"error": "限本機連線。"}, 403)
+        route = urlsplit(self.path).path
+        if route in ("/","/index.html"):
+            return self.respond((ROOT/"index.html").read_bytes(),mime="text/html; charset=utf-8")
+        if route in ("/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js"):
+            mime = "text/javascript" if route.endswith(".js") else "text/css"
+            return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
+        if route=="/api/sample":
+            if getattr(self.server, "sample", False) is None:
+                if not CAPACITY.acquire(blocking=False):
+                    return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
+                try:
+                    source = ROOT/"examples"/"MP-120.step"
+                    self.server.sample = process(source.read_bytes(), source.name, "auto")
+                except Exception:
+                    return self.respond({"error":"重繪範例失敗。請檢查安裝及本機設定。"},500)
+                finally:
+                    CAPACITY.release()
+            if getattr(self.server, "sample", None) is not None:
+                return self.respond(self.server.sample)
+            sample = ROOT/"examples"/"MP-120"
+            try:
+                return self.respond(results(sample))
+            except (OSError,StopIteration):
+                return self.respond({"error":"範例圖檔不完整，仍可匯入自己的零件。"},404)
+        return self.respond({"error":"找不到資源。"},404)
+
+    def ai_request(self, url):
+        expected = "http://" + self.headers.get("Host", "")
+        if (self.headers.get("Origin") != expected or self.headers.get("X-StepDraft") != "local"
+                or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"):
+            return self.respond({"error":"請從本機 StepDraft 開啟學習面板。"},403)
+        portal = getattr(self.server, "portal", None)
+        if portal and portal.session and not secrets.compare_digest(
+                self.headers.get("X-PDM-Session", "").encode(), portal.session.encode()):
+            return self.respond({"error":"此分頁未連接本機工作階段，請使用終端機顯示的完整網址。"},403)
+        action = url.path.removeprefix("/ai/")
+        limit = MAX_BYTES if action == "reference" else 32_768
+        length = self.headers.get("Content-Length","")
+        if not length.isdecimal() or len(length)>10 or not 0<int(length)<=limit:
+            return self.respond({"error":"請確認送出資料的大小。"},413)
+        try:
+            self.connection.settimeout(60)
+            payload = self.rfile.read(int(length))
+            if len(payload)!=int(length):
+                return self.respond({"error":"未讀到完整資料。"},400)
+            if action == "reference":
+                ext = parse_qs(url.query).get("ext",[""])[0]
+                if not CAPACITY.acquire(blocking=False):
+                    return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
+                try:
+                    return self.respond(references.summarize(payload, ext))
+                finally:
+                    CAPACITY.release()
+            data = json.loads(payload)
+            if not isinstance(data,dict):
+                return self.respond({"error":"無效的參數。"},400)
+            if action.startswith("pdm/") and portal:
+                operation = action.split("/",1)[1]
+                if not CAPACITY.acquire(blocking=False):
+                    return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
+                try:
+                    result = portal.run(operation, data)
+                    if operation == "approve":
+                        self.server.sample = None
+                    if operation == "model":
+                        return self.respond(result,mime="application/octet-stream")
+                    return self.respond(result)
+                finally:
+                    CAPACITY.release()
+            if action in ("list","save","remove"):
+                result = learning.update(action, data)
+                if action != "list":
+                    self.server.sample = None
+                result["connection"] = self.server.review.status()
+                return self.respond(result)
+            if action == "review":
+                return self.respond(self.server.review.ask(data))
+            return self.respond({"error":"找不到此項功能。"},404)
+        except (UnicodeError,json.JSONDecodeError):
+            return self.respond({"error":"資料格式錯誤。"},400)
+        except ValueError as exc:
+            return self.respond({"error":str(exc)[:320]},422)
+        except Exception:
+            return self.respond({"error":"本機服務未完成操作。請檢查設定與資料夾權限。"},500)
+
+    def do_POST(self):
+        if not self.local_host():
+            return self.respond({"error":"限本機連線。"},403)
+        url = urlsplit(self.path)
+        if url.path.startswith("/ai/"):
+            return self.ai_request(url)
+        if url.path!="/api/convert":
+            return self.respond({"error":"找不到資源。"},404)
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+            return self.respond({"error":"請由轉圖頁面上傳檔案。"},403)
+        query = parse_qs(url.query)
+        name = query.get("name",[""])[0].replace(chr(92),"/").split("/")[-1]
+        direction = query.get("orientation",["auto"])[0]
+        if direction not in ("auto","original") or len(name)>255 or Path(name).suffix.lower() not in (".step",".stp"):
+            return self.respond({"error":"請選擇一個 .step 或 .stp 檔。"},400)
+        size = self.headers.get("Content-Length","")
+        if not size.isdecimal() or len(size)>10 or not (0<int(size)<=MAX_BYTES):
+            return self.respond({"error":"請選擇 40 MB 以內的非空檔案。"},413)
+        if not CAPACITY.acquire(blocking=False):
+            return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
+        try:
+            self.connection.settimeout(60)
+            payload = self.rfile.read(int(size))
+            if len(payload)!=int(size) or b"ISO-10303-21" not in payload[:4096].upper():
+                raise ValueError("找不到完整 STEP 檔頭，請確認檔案格式。")
+            self.respond(process(payload,name,direction))
+        except ValueError as exc:
+            self.respond({"error":str(exc)},422)
+        except (TimeoutError,subprocess.TimeoutExpired):
+            self.respond({"error":"處理逾時。請簡化模型或使用命令列轉檔。"},408)
+        except Exception:
+            self.respond({"error":"無法讀取出圖結果，請確認安裝環境及模型有效性。"},500)
+        finally:
+            CAPACITY.release()
+
+
+if __name__ == "__main__":
+    parser=argparse.ArgumentParser(description="StepDraft 轉圖工具")
+    parser.add_argument("--host",default="127.0.0.1")
+    parser.add_argument("--port",default=3000,type=int)
+    parser.add_argument("--libredwg",type=Path,help="LibreDWG bin directory")
+    parser.add_argument("--work",type=Path,help="Optional temporary work and cache directory")
+    opts=parser.parse_args()
+    if opts.libredwg:
+        os.environ["LIBREDWG_BIN"]=str(opts.libredwg.resolve())
+    if opts.work:
+        work=opts.work.resolve()
+        work.mkdir(exist_ok=True,parents=True)
+        os.environ["TMPDIR"]=str(work)
+        if sys.platform == "win32":
+            os.environ.update(TEMP=str(work), TMP=str(work))
+        os.environ["XDG_CACHE_HOME"]=str(work/"cache")
+    if opts.host not in ("localhost","127.0.0.1"):
+        parser.error("此版本只供本機使用。")
+    from cloud import Review
+    with ThreadingHTTPServer((opts.host,opts.port),Service) as server:
+        server.review = Review()
+        server.portal = pdm.Portal()
+        server.sample = None
+        print(f"StepDraft  http://{opts.host}:{opts.port}/",flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
