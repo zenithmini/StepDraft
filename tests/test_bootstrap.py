@@ -59,4 +59,6 @@ class SetupTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "不相容"):
             setup.prepare()
         self.assertEqual(self.commands.call_count, 1)
-        self.assertNotIn("pip", self.commands.call_args.args[0])
+        probe = self.commands.call_args.args[0]
+        self.assertNotIn("pip", probe)
+        self.assertEqual(probe[:4], [self.cad, "-I", "-X", "utf8"])

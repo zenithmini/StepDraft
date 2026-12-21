@@ -47,6 +47,7 @@ def local_python(minor):
     if candidate:
         check = ("import sys, sysconfig; sys.exit(0 if "
                  f"sys.version_info[:2] == (3, {minor}) and sys.maxsize > 2**32 "
+                 "and sys.version_info.releaselevel == 'final' and sys.implementation.name == 'cpython' "
                  "and not sysconfig.get_config_var('Py_GIL_DISABLED') else 1)")
         result = subprocess.run([*candidate, "-I", "-c", check],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -94,8 +95,10 @@ def prepare(training=False):
     probe = ("import sys, sysconfig, platform; print('CAD · Python', platform.python_version()); "
              "sys.exit(0 if sys.prefix != sys.base_prefix and sys.maxsize > 2**32 "
              f"and (3,12) <= sys.version_info[:2] <= (3,{minor}) "
+             "and sys.version_info.releaselevel == 'final' and sys.implementation.name == 'cpython' "
              "and not sysconfig.get_config_var('Py_GIL_DISABLED') else 1)")
-    if subprocess.run([CAD, "-I", "-c", probe]).returncode:
+    # -I ignores PYTHONUTF8. Force UTF-8 also for Windows redirected output.
+    if subprocess.run([CAD, "-I", "-X", "utf8", "-c", probe]).returncode:
         raise RuntimeError("CAD 環境不相容。請保留舊版，將新版本完整解壓縮到另一個資料夾。")
 
     marker = VENV / "stepdraft-packages.txt"

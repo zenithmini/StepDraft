@@ -23,15 +23,22 @@ finish() {
 trap finish EXIT
 
 echo "StepDraft  本機試用  ·  $(uname -m)"
+# A preview or free-threaded installation may share the versioned command.
+supports_stepdraft() {
+    "$1" -I -c 'import sys, sysconfig
+sys.exit(not (sys.implementation.name == "cpython" and (3, 12) <= sys.version_info[:2] <= (3, 15)
+              and sys.version_info.releaselevel == "final" and sys.maxsize > 2**32
+              and not sysconfig.get_config_var("Py_GIL_DISABLED")))' >/dev/null 2>&1
+}
 for version in 3.15 3.14 3.13 3.12; do
     for py in "python$version" "/Library/Frameworks/Python.framework/Versions/$version/bin/python$version"; do
-        if command -v "$py" >/dev/null 2>&1; then
+        if command -v "$py" >/dev/null 2>&1 && supports_stepdraft "$py"; then
             "$py" -I -X utf8 -u setup_stepdraft.py "$mode"
             exit 0
         fi
     done
 done
-if command -v python3 >/dev/null 2>&1 && python3 -I -c 'import sys; sys.exit(not (3,12)<=sys.version_info[:2]<=(3,15))'; then
+if command -v python3 >/dev/null 2>&1 && supports_stepdraft python3; then
     python3 -I -X utf8 -u setup_stepdraft.py "$mode"
 elif command -v uv >/dev/null 2>&1; then
     uv run --no-project --python 3.15 python -I -X utf8 -u setup_stepdraft.py "$mode"
