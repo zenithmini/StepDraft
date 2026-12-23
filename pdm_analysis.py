@@ -115,12 +115,14 @@ def compare_dimensions(doc, extents):
     return {"aci": aci, "matched_extents": matched, "warnings": sorted(reasons)}
 
 
-def prepare(step: bytes, drawing: bytes, ext: str) -> dict:
+def prepare(step: bytes, drawing: bytes, ext: str, *, include_rules=False) -> dict:
     """Return only aggregate descriptors and candidate styles for human review."""
     import references
 
     data = _inspect_step(step)
-    reference = references.summarize(drawing, ext, extents=data["size"])
+    reference = references.summarize(drawing, ext, extents=data["size"], include_rules=include_rules)
+    if include_rules:
+        data["rules"] = reference.pop("rules")
     data["matched_extents"] = reference.pop("matched_extents")
     warnings = reference.pop("warnings")
     warnings.append("外形比對只查找相差不超過 0.05 mm 的線性尺寸，請另核對料號與版次。")

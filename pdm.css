@@ -79,3 +79,22 @@
   .actions #pdm-open,.actions #teach{font-size:12px;padding-inline:4px}
   .brand h1{font-size:18px}
 }
+#pdm-dialog .pd-tabs{gap:4px;padding-block:4px 10px;border-bottom:1px solid var(--line)}
+#pdm-dialog .pd-tabs button{padding:8px 12px;font-size:14px;color:var(--sub)}
+#pdm-dialog .pd-tabs :is([aria-pressed=true],[aria-expanded=true]){background:var(--wash);color:#00645e}
+#pdm-folder{padding-bottom:16px}
+#pdm-root{margin-left:10px}
+#pdm-example{padding:30px 16px;border:1px dashed #b4d2ce;background:#f5fbfa;border-radius:10px;text-align:center}
+#pdm-dialog .pd-rule{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400;overflow-wrap:anywhere;padding:6px 0;border-bottom:1px solid #edf2f2}
+#pdm-dialog .pd-rule strong{min-width:68px}
+#pdm-dialog .pd-rule small{margin-left:auto;color:var(--teal)}
+#pdm-dialog h4{margin:14px 0 2px;color:var(--teal);font-size:13px}
+#pdm-profiles details{padding:14px;border:1px solid var(--line);margin-bottom:10px;border-radius:8px}
+#pdm-profiles summary{cursor:pointer;font-weight:600}
+@media(max-width:480px){
+ #pdm-dialog .pd-tabs button{padding:7px;font-size:13px}
+ #pdm-dialog h2{font-size:16px}
+}
+#pdm-dialog .pd-rule select{max-width:100px}
+#pdm-folder p,#pdm-help{margin:12px 0}
+#pdm-dialog .pd-rule input{margin-right:4px}

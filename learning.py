@@ -6,6 +6,8 @@ from pathlib import Path
 import sqlite3
 import sys
 
+import standards
+
 FAMILIES = ("plate", "block", "shaft", "flange", "other")
 DEFAULT = {"height": 3.5, "aci": 150}
 LABELS = dict(zip(FAMILIES, ("板件", "塊件", "軸件", "法蘭", "其他")))
@@ -60,6 +62,9 @@ def database(directory=None):
                 part TEXT PRIMARY KEY, release_key TEXT NOT NULL, content_id TEXT UNIQUE NOT NULL,
                 example_id INTEGER NOT NULL UNIQUE REFERENCES examples(id) ON DELETE CASCADE,
                 payload TEXT NOT NULL)""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS conventions(
+                example_id INTEGER PRIMARY KEY REFERENCES examples(id) ON DELETE CASCADE,
+                source TEXT NOT NULL, rules TEXT NOT NULL)""")
             yield conn
     finally:
         conn.close()
@@ -71,9 +76,9 @@ def family_name(family):
     return family
 
 
-def update(action, data):
+def update(action, data, directory=None):
     family = family_name(data.get("family"))
-    with database() as conn:
+    with database(directory) as conn:
         if action == "save":
             note = data.get("note", "")
             height, aci = data.get("height"), data.get("aci")
@@ -96,12 +101,28 @@ def update(action, data):
         elif action != "list":
             raise ValueError("無效的操作。")
         rows = [dict(r) for r in conn.execute(
-            "SELECT id, height, aci, note, example FROM examples WHERE family=? ORDER BY id DESC", (family,))]
+            """SELECT id, height, aci, note, example, source, rules FROM examples
+               LEFT JOIN conventions ON example_id=id WHERE family=? ORDER BY id DESC""", (family,))]
+    rules = standards.consensus(r["rules"] for r in rows if r["rules"])
+    for r in rows:
+        del r["rules"]
     # One vote per explicitly approved pair. First seen wins a tie (newest first).
     votes = Counter((r["height"], r["aci"]) for r in rows if r["aci"] is not None)
     pair, count = votes.most_common(1)[0] if votes else ((DEFAULT["height"], DEFAULT["aci"]), 0)
-    return dict(family=family, records=rows, style=dict(height=pair[0], aci=pair[1]),
+    if "DIM" in rules["layers"]:
+        rules["layers"]["DIM"]["aci"] = pair[1]
+    return dict(family=family, records=rows, style=dict(height=pair[0], aci=pair[1]), rules=rules,
                 votes=count, total=votes.total())
+
+
+def overview(directory=None):
+    result = []
+    for family in FAMILIES:
+        item = update("list", {"family": family}, directory)
+        records = item.pop("records")
+        item["sources"] = dict(Counter(r["source"] or "manual" for r in records if r["aci"] is not None))
+        result.append(item)
+    return {"profiles": result}
 
 
 def profile(family):

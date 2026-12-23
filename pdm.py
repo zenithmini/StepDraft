@@ -218,7 +218,7 @@ class Portal:
         pair.validate(self.client)
         step = pair.read_model(self.client)
         drawing = self.client.download(pair.drawing.id, pair.drawing.version)
-        result = pdm_analysis.prepare(step, drawing, pair.drawing.ext)
+        result = pdm_analysis.prepare(step, drawing, pair.drawing.ext, include_rules=True)
         pair.model_hash = sha256(step).hexdigest()
         pair.content_id = digest(pair.model_hash,sha256(drawing).hexdigest())
         pair.analysis = result
@@ -226,45 +226,11 @@ class Portal:
         return dict(result, saved=key==pair.release, older=key is not None and key!=pair.release)
 
     def approve(self, pair, data):
-        result = pair.analysis
-        if not result or data.get("confirmed") is not True:
-            raise ValueError("請完成本機分析並核准此配對。")
-        height,aci,note = data.get("height"),data.get("aci"),data.get("note","")
-        if height not in (2.5,3.5) or type(aci) is not int or not 1<=aci<=255:
-            raise ValueError("請核對尺寸字高與圖層色號。")
-        if not isinstance(note,str) or len(note)>600:
-            raise ValueError("請將筆記縮短到 600 字以內。")
         pair.validate(self.client)
-        if pair.model.derived and sha256(pair.read_model(self.client)).hexdigest()!=pair.model_hash:
+        if pair.analysis and pair.model.derived and sha256(pair.read_model(self.client)).hexdigest()!=pair.model_hash:
             pair.analysis=None
             raise ValueError("STEP 衍生檔已更新，請重新分析。")
-        family = learning.family_name(result["family"])
-        stats=result["stats"]
-        # Keep private provenance separate. No drawings, full dimensions, project name,
-        # document numbers, free-form notes or PDM identifiers go into the JSONL.
-        sample = {"schema":"stepdraft.style.v1","group":pair.part[:24],
-                  "input":{"family":family,"shape":result["features"],
-                           "holes":{k:stats[k] for k in ("holes","through","blind","other")}},
-                  "target":{"dim_text_mm":height,"dim_aci":aci},
-                  "evidence":{"layers":stats["layers"],"dimensions":stats["dimensions"],
-                              "matched_extents":result["matched_extents"]}}
-        with learning.database(self.directory) as db:
-            db.execute("BEGIN IMMEDIATE")
-            old=db.execute("SELECT * FROM pdm_approved WHERE part=?",(pair.part,)).fetchone()
-            if old and old["release_key"] == pair.release:
-                raise ValueError("這組發行版已核准，不會重複計票。")
-            if old:
-                if data.get("replace") is not True:
-                    raise ValueError("請確認是否要取代同圖號前版的本機紀錄。")
-                db.execute("DELETE FROM examples WHERE id=?", (old["example_id"],))
-            if db.execute("SELECT 1 FROM pdm_approved WHERE content_id=?", (pair.content_id,)).fetchone():
-                raise ValueError("這組 3D 和 2D 檔案的內容已核准，請確認圖號。")
-            row=db.execute("INSERT INTO examples(family,height,aci,note,example) VALUES(?,?,?,?,?)",
-                           (family,height,aci,note.strip(),learning.case_text(family, stats)))
-            db.execute("INSERT INTO pdm_approved VALUES(?,?,?,?,?)",
-                       (pair.part,pair.release,pair.content_id,row.lastrowid,
-                        json.dumps(sample,ensure_ascii=False,allow_nan=False)))
-        return {"saved":True}
+        return store(pair, data, self.directory, "pdm")
 
     def export(self):
         scope = {p.part:p.release for p in self.pairs.values()}
@@ -302,6 +268,69 @@ class Portal:
             raise ValueError("無效的 PDM 操作。")
         finally:
             self.lock.release()
+
+
+def store(pair, data, directory, source):
+    """Store only server-observed properties explicitly selected for approval."""
+    result = pair.analysis
+    if not result or data.get("confirmed") is not True:
+        raise ValueError("請完成本機分析並核准此配對。")
+    height,aci,note = data.get("height"),data.get("aci"),data.get("note","")
+    if height not in (2.5,3.5) or type(aci) is not int or not 1<=aci<=255:
+        raise ValueError("請核對尺寸字高與圖層色號。")
+    if not isinstance(note,str) or len(note)>600:
+        raise ValueError("請將筆記縮短到 600 字以內。")
+    family = learning.family_name(result["family"])
+    stats=result["stats"]
+    # Keep private provenance separate. No drawings, full dimensions, project name,
+    # document numbers, free-form notes or PDM identifiers go into the JSONL.
+    sample = {"schema":"stepdraft.style.v1","group":pair.part[:24],
+              "input":{"family":family,"shape":result["features"],
+                       "holes":{k:stats[k] for k in ("holes","through","blind","other")}},
+              "target":{"dim_text_mm":height,"dim_aci":aci},
+              "evidence":{"layers":stats["layers"],"dimensions":stats["dimensions"],
+                          "matched_extents":result["matched_extents"]}}
+    with learning.database(directory) as db:
+        db.execute("BEGIN IMMEDIATE")
+        old=db.execute("SELECT * FROM pdm_approved WHERE part=?",(pair.part,)).fetchone()
+        if old and old["release_key"] == pair.release:
+            raise ValueError("這組發行版已核准，不會重複計票。")
+        if old:
+            if data.get("replace") is not True:
+                raise ValueError("請確認是否要取代同圖號前版的本機紀錄。")
+            db.execute("DELETE FROM examples WHERE id=?", (old["example_id"],))
+        if db.execute("SELECT 1 FROM pdm_approved WHERE content_id=?", (pair.content_id,)).fetchone():
+            raise ValueError("這組 3D 和 2D 檔案的內容已核准，請確認圖號。")
+        row=db.execute("INSERT INTO examples(family,height,aci,note,example) VALUES(?,?,?,?,?)",
+                       (family,height,aci,note.strip(),learning.case_text(family, stats)))
+        db.execute("INSERT INTO pdm_approved VALUES(?,?,?,?,?)",
+                   (pair.part,pair.release,pair.content_id,row.lastrowid,
+                    json.dumps(sample,ensure_ascii=False,allow_nan=False)))
+        rules = result.get("rules", {})
+        accepted = {}
+        for section in ("dimensions", "layers"):
+            observed = rules.get(section, {})
+            keys = data.get(section, [])
+            if not isinstance(keys, list) or any(not isinstance(k, str) or k not in observed for k in keys):
+                raise ValueError("請重新核對提取的規範。")
+            accepted[section] = {k: observed[k] for k in keys}
+        # For custom CAD naming, the operator may assign a role to an observed
+        # layer. Do not accept layer names, colours or line types from the client.
+        from standards import ALIASES
+        assignments = data.get("assignments", {})
+        candidates = rules.get("unmapped", [])
+        if not isinstance(assignments, dict):
+            raise ValueError("請確認圖層對應。")
+        for index, role in assignments.items():
+            if (not isinstance(role, str) or role not in ALIASES or role in accepted["layers"]
+                    or index not in {str(i) for i in range(len(candidates))}):
+                raise ValueError("每種用途只能對應一個圖層，請核對重複的項目。")
+            accepted["layers"][role] = candidates[int(index)]
+        if "DIM" in accepted["layers"]:
+            accepted["layers"]["DIM"] = dict(accepted["layers"]["DIM"], aci=aci)
+        db.execute("INSERT INTO conventions VALUES(?,?,?)", (row.lastrowid, source,
+                   json.dumps(accepted, allow_nan=False)))
+    return {"saved":True}
 
 
 def connect():

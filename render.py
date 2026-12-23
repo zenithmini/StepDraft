@@ -52,7 +52,9 @@ def _a3(content):
         return doc.tobytes(garbage=3, deflate=True)
 
 
-def plot(doc, scale, path):
+def plot(doc, scale, path, layers=None):
+    layers = layers or {}
+    roles = {v["name"].casefold(): k for k, v in layers.items()}
     context = RenderContext(doc)
     for style, font, fallback in (("regular","arial.ttf","LiberationSans-Regular.ttf"),
                                   ("bold","arialbd.ttf","LiberationSans-Bold.ttf")):
@@ -64,10 +66,12 @@ def plot(doc, scale, path):
         # Arrow block geometry on layer zero inherits its parent dimension.
         if props.layer=="0":
             props.layer = "DIM"
+        else:
+            props.layer = roles.get(props.layer.casefold(), props.layer)
         pen = PENS.get(props.layer)
         if pen:
             props.color = pen[2]
-            props.lineweight = pen[1]/100
+            props.lineweight = layers.get(props.layer, {}).get("lineweight_mm", pen[1]/100)
     settings = layout.Settings(fit_page=False, scale=scale)
     box = BoundingBox2d([(0,0),(420/scale,297/scale)])
     page = layout.Page(420,297)

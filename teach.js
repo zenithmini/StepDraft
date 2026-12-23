@@ -83,7 +83,7 @@ const teaching = (() => {
       const row=document.createElement('div'),head=document.createElement('div');
       row.className='entry';head.className='spread';
       const info=document.createElement('strong');
-      info.textContent='#'+record.id+'  ·  '+(record.aci?styleText(record):'複核筆記');
+      info.textContent='#'+record.id+(record.source==='folder'?' · 資料夾':record.source==='pdm'?' · CP-PDM':'')+'  ·  '+(record.aci?styleText(record):'複核筆記');
       const remove=document.createElement('button');
       remove.textContent='移除';
       remove.onclick=()=>{

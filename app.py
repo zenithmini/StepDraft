@@ -8,6 +8,7 @@ import libredwg_tools
 import references
 import secrets
 import pdm
+import folder_pairs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -33,6 +34,7 @@ def results(folder):
     info = next(folder.glob("*.json"))
     meta = json.loads(info.read_text(encoding="utf-8"))
     data = {k:meta[k] for k in ("name","size","hole_count","warnings","family","score")}
+    data["layers"] = meta.get("layers", {})
     data["style"] = meta.get("dimension_style", learning.DEFAULT)
     data["bore_types"] = dict(Counter(h["kind"] for h in meta.get("holes", [])))
     data["preview"] = data_url(info.with_suffix(".svg"))
@@ -128,6 +130,13 @@ class Service(BaseHTTPRequestHandler):
             if url.query or self.headers.get_content_type() != "application/json":
                 return self.respond({"error":"無效的帳號操作。"},400)
         limit = MAX_BYTES if action == "reference" else 32_768
+        if action.startswith("folder/"):
+            if not portal or not portal.session:
+                return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
+            if action == "folder/analyze":
+                limit = 2 * MAX_BYTES
+            elif action == "folder/scan":
+                limit = 4 * 1024 * 1024
         length = self.headers.get("Content-Length","")
         if not length.isdecimal() or len(length)>10 or not 0<int(length)<=limit:
             return self.respond({"error":"請確認送出資料的大小。"},413)
@@ -144,17 +153,27 @@ class Service(BaseHTTPRequestHandler):
                     return self.respond(references.summarize(payload, ext))
                 finally:
                     CAPACITY.release()
-            data = json.loads(payload)
+            if action == "folder/analyze":
+                data = {"id": parse_qs(url.query).get("id", [""])[0]}
+            else:
+                data = json.loads(payload)
             if not isinstance(data,dict):
                 return self.respond({"error":"無效的參數。"},400)
             if action.startswith("auth/"):
                 return self.respond(self.server.review.auth(action.removeprefix("auth/"), data))
-            if action.startswith("pdm/") and portal:
+            if action == "standards" and portal:
+                return self.respond(learning.overview())
+            if action.startswith(("pdm/", "folder/")) and portal:
                 operation = action.split("/",1)[1]
                 if not CAPACITY.acquire(blocking=False):
                     return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
                 try:
-                    result = portal.run(operation, data)
+                    if action.startswith("folder/"):
+                        if not hasattr(portal, "folder"):
+                            portal.folder = folder_pairs.Folder()
+                        result = portal.folder.run(operation, data, payload)
+                    else:
+                        result = portal.run(operation, data)
                     if operation == "approve":
                         self.server.sample = None
                     if operation == "model":

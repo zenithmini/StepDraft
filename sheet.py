@@ -59,7 +59,8 @@ def locations(size, scale):
 
 
 class Sheet:
-    def __init__(self, size, *, dim_aci=150, dim_height=3.5):
+    def __init__(self, size, *, dim_aci=150, dim_height=3.5, rules=None):
+        rules = rules or {}
         self.scale = choose_scale(size)
         self.views = locations(size, self.scale)
         self.doc = doc = ezdxf.new("R2010", units=ezdxf.units.MM)
@@ -71,14 +72,18 @@ class Sheet:
         doc.linetypes.add("JIS-CENTER", pattern=[n/self.scale for n in (9,6,-.75,1.5,-.75)])
         for layer, (aci, lw, _) in PENS.items():
             style = LINE_TYPES.get(layer,"Continuous")
-            doc.layers.add(layer, color=dim_aci if layer=="DIM" else aci, linetype=style, lineweight=lw)
+            pen = rules.get("layers", {}).get(layer, {})
+            doc.layers.add(layer, color=dim_aci if layer=="DIM" else pen.get("aci", aci),
+                           linetype=pen.get("line", style), lineweight=pen.get("weight", lw))
         doc.styles.add("Regular", font="arial.ttf")
         doc.styles.add("Bold", font="arialbd.ttf")
-        doc.dimstyles.new(STYLE, dxfattribs=dict(
+        attrs = dict(
             dimlfac=1, dimscale=1/self.scale, dimtxt=dim_height, dimdsep=46, dimdec=3, dimzin=8,
             dimexe=2, dimexo=1, dimasz=3.5, dimgap=1, dimtad=1, dimtxsty="Regular",
             dimlunit=2, dimtmove=1, dimtofl=0, dimcen=0, dimclrd=256, dimclre=256, dimclrt=256,
-        ))
+        )
+        attrs.update(rules.get("dimensions", {}))
+        doc.dimstyles.new(STYLE, dxfattribs=attrs)
         doc.header["$DIMSTYLE"] = STYLE
         doc.set_modelspace_vport(height=309/self.scale, center=self.pt(210, 148.5))
         self.m.dxf.extmin = (*self.pt(10, 10), 0)
@@ -402,15 +407,29 @@ class Sheet:
 
 def make_sheet(shape, data, path: Path):
     style = data.get("dimension_style", {"aci":150, "height":3.5})
-    sheet = Sheet(data["size"], dim_aci=style["aci"], dim_height=style["height"])
+    rules = data.get("standards", {})
+    sheet = Sheet(data["size"], dim_aci=style["aci"], dim_height=style["height"], rules=rules)
     sheet.add_views(shape, data)
     sheet.frame(data)
     data["drafting_reference"] = "JIS B 0001:2019"
     data["drawing_status"] = "REVIEW"
-    data["layers"] = {k:dict(aci=aci, lineweight_mm=lw/100,
-                             linetype=LINE_TYPES.get(k,"Continuous"), print_color=color)
-                      for k,(aci,lw,color) in PENS.items()}
-    data["layers"]["DIM"]["aci"] = style["aci"]
+    data["layers"] = {}
+    for role, (_, _, color) in PENS.items():
+        layer = sheet.doc.layers.get(role)
+        name = rules.get("layers", {}).get(role, {}).get("name", role)
+        if name != role:
+            if name.casefold() == role.casefold():
+                # ezdxf rejects case-only renames.
+                temporary = "_StepDraft"
+                while temporary in sheet.doc.layers:
+                    temporary += "_"
+                layer.rename(temporary)
+            layer.rename(name)
+        d = layer.dxf
+        data["layers"][role] = dict(name=d.name, aci=d.color, lineweight_mm=d.lineweight/100,
+                                    linetype=d.linetype, print_color=color)
+    if rules.get("dimensions") or rules.get("layers"):
+        data["warnings"].append("已套用本機公司規範，請核對尺寸小數位、文字間距及圖層。")
     data["plot_scale"] = sheet.scale
     data["sheet_mm"] = [420,297]
     sheet.doc.saveas(path)

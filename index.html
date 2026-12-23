@@ -205,7 +205,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 .layer-row:hover {background:#f2f6f7}
 .layer-row input {accent-color:var(--teal);width:16px;height:16px;margin:0;cursor:pointer}
 .layer-row svg {width:32px;height:10px;stroke-linecap:butt}
-.layer-row small {font:11px/1.4 monospace;color:var(--sub)}
+.layer-row small {max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:11px/1.4 monospace;color:var(--sub)}
 .layer-row .weight {margin-left:auto;color:var(--sub);font-size:12px}
 .layer-row:has(input:not(:checked)) {color:var(--sub);background:#f6f8f8}
 #layer-menu p {padding:10px 15px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
@@ -268,7 +268,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   </div>
   <div class="actions">
     <button id="sample" hidden><svg aria-hidden="true"><use href="#i-sample"/></svg>載入範例</button>
-    <button id="pdm-open" aria-haspopup="dialog">PDM 資料庫</button>
+    <button id="pdm-open" aria-haspopup="dialog">學習中心</button>
     <button id="teach" disabled aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5L2 8Zm4 2v6q6 5 12 0v-6M22 8v7"/></svg>製圖學習</button>
     <button id="help" aria-label="操作說明"><svg aria-hidden="true"><use href="#i-help"/></svg><span>操作說明</span></button>
   </div>
@@ -397,7 +397,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <dt>檢查圖面</dt><dd>用滾輪或雙指縮放，拖曳移動畫面。點選圖面後也能用 +、− 和方向鍵操作，按 0 顯示全圖，按 Esc 退出展開模式。</dd>
     <dt>讀取 JIS 標註</dt><dd>4×⌀9 表示四個直徑 9 mm 的孔。2×⌀6 ↧10 表示兩個直徑 6 mm、深 10 mm 的盲孔。⌴ 表示平底沉孔，括號中的值為參考尺寸。請核對孔表及模型。</dd>
     <dt>切換圖層</dt><dd>點「圖層」可逐層檢查線型、線寬和標註。「只看輪廓」僅顯示三視圖的外形線。「全部顯示」會復原預覽。下載的 CAD 檔保留所有圖層。</dd>
-    <dt>PDM 資料庫</dt><dd>登入 CP-PDM 請在 Windows 執行 connect_pdm.bat，在 Mac 執行 connect_pdm.command。先掃描最新發行版，再選擇同專案、圖號、版次的配對。核准後，已確認的尺寸樣式才會計入本機同類出圖。一般啟動僅顯示隔離的示範資料。</dd>
+    <dt>學習中心</dt><dd>選「指定資料夾」讀取同名 STEP 與 DWG 或 DXF，或選 CP-PDM。登入 CP-PDM 請在 Windows 執行 connect_pdm.bat，在 Mac 執行 connect_pdm.command。先掃描最新發行版，再選擇同專案、圖號、版次的配對。核准後，已確認的尺寸樣式才會計入本機同類出圖。一般啟動的 CP-PDM 為隔離示範，資料夾配對可正式使用。</dd>
     <dt>AI 帳號</dt><dd>點右上角 ChatGPT 或 Grok，依指示安裝官方工具並登入公司帳號。可隨時重新檢查或登出。Grok 需要支援 grok whoami 的最新版 Grok Build CLI。</dd>
     <dt>製圖學習</dt><dd>載入 STEP 零件或範例後，將一張 DWG 或 DXF 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。參考圖只供本機分析，不會替換目前零件。核對後可記住同類尺寸字高、圖層色號和複核筆記。「雲端複核」可選擇已登入的服務或手動複製摘要至公司核准的聊天視窗。請先核對摘要與公司資料政策。</dd>
     <dt>下載檔案</dt><dd>下載 DXF 後可在 CAD 軟體編修，也能用 PDF 檢視列印。通過 DWG 轉檔檢查時，畫面會提供 DWG 下載。ZIP 包含所有輸出檔案。</dd>
@@ -606,13 +606,15 @@ function selectLayers(profileOnly) {
 }
 $('layers-all').onclick=()=>selectLayers(false);
 $('layers-profile').onclick=()=>selectLayers(true);
-function loadLayers(url) {
+function loadLayers(url, layers={}) {
   if (!url.startsWith('data:image/svg+xml;base64,')) return;
   const binary=atob(url.split(',')[1]);
   const source=new TextDecoder().decode(Uint8Array.from(binary,c=>c.charCodeAt(0)));
   previewXML=new DOMParser().parseFromString(source,'image/svg+xml');
   const groups=[...previewXML.querySelectorAll('g[data-layer]')];
-  for (const [id,[label,weight,dash]] of Object.entries(layerInfo)) {
+  for (const [id,[label,defaultWeight,defaultDash]] of Object.entries(layerInfo)) {
+    const weight=layers[id]?.lineweight_mm??defaultWeight;
+    const dash=layers[id]?.linetype==='Continuous'?null:defaultDash;
     const matches=groups.filter(g=>g.getAttribute('data-layer').toUpperCase()===id);
     if (!matches.length) continue;
     const color=matches[0].getAttribute('data-color') || '#1d3e42';
@@ -631,7 +633,7 @@ function loadLayers(url) {
     if (dash) line.setAttribute('stroke-dasharray',dash);
     sample.append(line);
     const code=document.createElement('small'), width=document.createElement('span');
-    code.textContent=id;
+    code.textContent=layers[id]?.name||id;code.title=code.textContent;
     width.className='weight'; width.textContent=weight.toFixed(2);
     row.append(box,sample,label,code,width);
     $('layer-list').append(row);
@@ -671,7 +673,7 @@ function downloads(data) {
 function filename(name) { $('filename').textContent=name; $('filename').title=name; }
 function display(data) {
   teaching.loaded(data);
-  loadLayers(data.preview);
+  loadLayers(data.preview, data.layers);
   filename(data.name);
   $('family').textContent=families[data.family] || '其他';
   $('score').textContent=Number.isFinite(data.score)?Math.round(100*data.score)+'%':'';

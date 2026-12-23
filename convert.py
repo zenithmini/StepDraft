@@ -27,8 +27,10 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
     shape, report = analyze(read_solid(source), orientation)
     report["name"] = name
     if use_library:
-        from learning import profile
-        report["dimension_style"] = profile(report["family"])
+        from learning import update
+        library = update("list", {"family": report["family"]})
+        report["dimension_style"] = library["style"]
+        report["standards"] = library["rules"]
     folder.mkdir(parents=True,exist_ok=False)
     # Restrict output names to a portable set. Chinese source names remain in JSON.
     stem = "".join(c if c.isalnum() or c in "_.-" else "_" for c in Path(name).stem)
@@ -37,7 +39,7 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
         stem = "_" + stem
     dxf = folder / (stem+".dxf")
     doc = make_sheet(shape, report, dxf)
-    plot(doc,report["plot_scale"],dxf)
+    plot(doc,report["plot_scale"],dxf, report["layers"])
     report["dwg_verified"] = False
     if dwg:
         try:
