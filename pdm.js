@@ -54,6 +54,11 @@
             <div class="pd-h pd-between">
               <button id="pdm-prev">上一頁</button><small id="pdm-page"></small><button id="pdm-next">下一頁</button>
             </div>
+            <section id="pdm-sketch" hidden>
+              <strong></strong>
+              <canvas aria-label="STEP 投影與標註點" width="620" height="380"></canvas>
+              <small>移至右側尺寸查看對應位置</small>
+            </section>
           </div>
           <div class="pd-right" id="pdm-detail">
             <p id="pdm-empty">請選取圖號查看配對。</p>
@@ -74,6 +79,7 @@
                     <label>尺寸字高（mm）<select id="pdm-height" required><option value="">請選擇</option><option>2.5</option><option>3.5</option></select></label>
                     <label>DIM 圖層色號（ACI）<input id="pdm-aci" type="number" min="1" max="255" step="1" placeholder="1–255" required></label>
                   </div>
+                  <section id="pdm-alignment"></section>
                   <div id="pdm-rules"></div>
                   <label>複核筆記（選填）<textarea id="pdm-note" rows="2" maxlength="600" placeholder="記下判讀依據，避免填入機密"></textarea></label>
                   <label class="pd-check"><input id="pdm-consent" type="checkbox" required>我已核對原圖、版次與尺寸樣式，確認可用於學習。</label>
@@ -227,6 +233,7 @@
   }
   function showDetail(reveal=false){
     const row=active;
+    el('sketch').hidden=true;
     el('empty').hidden=!!row;el('pair').hidden=!row;
     if(!row)return;
     put('name',row.base+(row.revision?' · 版次 '+row.revision:''));
@@ -249,6 +256,7 @@
         ['圖面樣式','DIMTXT '+(r.dim_text_height??'—')+' · ACI '+(r.aci??'—')],
         ['外形尺寸相符',matched]
       ])facts.append(node('small',label),node('strong',value));
+      window.dimensionTools.alignment(el('alignment'),row);
       drawRules(el('rules'),a.rules,true);
       for(const box of el('rules').querySelectorAll('input,select')){
         const value=row.choices?.[box.name];
@@ -292,7 +300,7 @@
       const chosen=new FormData(el('form'));
       const assignments={};
       for(const [name,role] of chosen)if(name.startsWith('custom')&&role)assignments[name.slice(6)]=role;
-      const result=await send('approve',{id:row.id,assignments,snapshot:row.analysis.snapshot,
+      const result=await send('approve',{id:row.id,assignments,annotations:window.dimensionTools.selections(row),snapshot:row.analysis.snapshot,
         dimensions:chosen.getAll('dimensions'),layers:chosen.getAll('layers'),confirmed:true,replace:!!row.older&&el('replace').checked,
         height:Number(el('height').value),aci:Number(el('aci').value),note:el('note').value.trim()});
       if(!result.saved)throw Error('尚未儲存，請重新掃描。');
@@ -389,6 +397,7 @@
         if(p.total){
           group.open=true;
           group.append(node('p','字高 '+p.style.height+' mm · ACI '+p.style.aci+'　'+p.votes+'/'+p.total));
+          window.dimensionTools.library(group,p.engineering);
           const rules=node('div','');drawRules(rules,p.rules);group.append(rules);
         }
         panel.append(group);

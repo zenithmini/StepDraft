@@ -83,7 +83,7 @@ def _worker_env():
             "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS") if key in os.environ}
 
 
-def summarize(payload: bytes, ext: str, *, extents=None, include_rules=False) -> dict:
+def summarize(payload: bytes, ext: str, *, extents=None, include_rules=False, geometry=None) -> dict:
     """Inspect a single trusted example in a fresh temporary working directory."""
     # This module also runs directly under -I, without the application on sys.path.
     from cad_runtime import cad_python
@@ -116,7 +116,7 @@ def summarize(payload: bytes, ext: str, *, extents=None, include_rules=False) ->
                 raise ValueError("轉換後的 DXF 超過 128 MiB，請簡化參考圖。")
             result = subprocess.run([cad_python(), "-I", "-X", "utf8", str(Path(__file__).resolve())],
                                     env=env, cwd=folder, timeout=35, check=True,
-                                    input=json.dumps([extents, include_rules], allow_nan=False).encode(),
+                                    input=json.dumps([extents, include_rules, geometry], allow_nan=False).encode(),
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             data = json.loads(result.stdout)
     except subprocess.TimeoutExpired:
@@ -132,9 +132,9 @@ if __name__ == "__main__":
     import ezdxf
     doc = ezdxf.readfile("reference.dxf")
     result = _analyze(doc)
-    size, include_rules = json.load(sys.stdin)
+    size, include_rules, geometry = json.load(sys.stdin)
     if result and size is not None:
-        # Only the local approval panel receives supported layer conventions.
+        # Only the local approval panel receives layer conventions and projection sketches.
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from pdm_analysis import compare_dimensions
         result = {k: result[k] for k in ("unit", "layer_count", "dimensions", "dim_text_height")}
@@ -142,4 +142,6 @@ if __name__ == "__main__":
         if include_rules:
             from standards import extract
             result["rules"] = extract(doc)
+            from correspondence import match
+            result["alignment"] = match(doc, geometry)
     print(json.dumps(result, allow_nan=False))

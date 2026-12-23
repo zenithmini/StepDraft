@@ -7,6 +7,7 @@ import sqlite3
 import sys
 
 import standards
+import engineering
 
 FAMILIES = ("plate", "block", "shaft", "flange", "other")
 DEFAULT = {"height": 3.5, "aci": 150}
@@ -65,6 +66,7 @@ def database(directory=None):
             conn.execute("""CREATE TABLE IF NOT EXISTS conventions(
                 example_id INTEGER PRIMARY KEY REFERENCES examples(id) ON DELETE CASCADE,
                 source TEXT NOT NULL, rules TEXT NOT NULL)""")
+            engineering.schema(conn)
             yield conn
     finally:
         conn.close()
@@ -121,6 +123,7 @@ def overview(directory=None):
         item = update("list", {"family": family}, directory)
         records = item.pop("records")
         item["sources"] = dict(Counter(r["source"] or "manual" for r in records if r["aci"] is not None))
+        item["engineering"] = engineering.overview(directory, family)
         result.append(item)
     return {"profiles": result}
 

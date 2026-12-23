@@ -27,10 +27,14 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
     shape, report = analyze(read_solid(source), orientation)
     report["name"] = name
     if use_library:
-        from learning import update
+        from learning import update, database
+        from engineering import examples
         library = update("list", {"family": report["family"]})
         report["dimension_style"] = library["style"]
         report["standards"] = library["rules"]
+        if orientation == "auto":
+            with database() as db:
+                report["_training"] = list(examples(db, report["family"]))
     folder.mkdir(parents=True,exist_ok=False)
     # Restrict output names to a portable set. Chinese source names remain in JSON.
     stem = "".join(c if c.isalnum() or c in "_.-" else "_" for c in Path(name).stem)

@@ -34,6 +34,7 @@ def results(folder):
     info = next(folder.glob("*.json"))
     meta = json.loads(info.read_text(encoding="utf-8"))
     data = {k:meta[k] for k in ("name","size","hole_count","warnings","family","score")}
+    data["dimension_plan"] = meta.get("dimension_plan", [])
     data["layers"] = meta.get("layers", {})
     data["style"] = meta.get("dimension_style", learning.DEFAULT)
     data["bore_types"] = dict(Counter(h["kind"] for h in meta.get("holes", [])))
@@ -91,7 +92,7 @@ class Service(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route in ("/","/index.html"):
             return self.respond((ROOT/"index.html").read_bytes(),mime="text/html; charset=utf-8")
-        if route in ("/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
+        if route in ("/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
         if route=="/api/sample":
@@ -130,6 +131,9 @@ class Service(BaseHTTPRequestHandler):
             if url.query or self.headers.get_content_type() != "application/json":
                 return self.respond({"error":"無效的帳號操作。"},400)
         limit = MAX_BYTES if action == "reference" else 32_768
+        if action in ("pdm/approve", "folder/approve"):
+            # A review can include hundreds of dimension and datum decisions.
+            limit = 256 * 1024
         if action.startswith("folder/"):
             if not portal or not portal.session:
                 return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)

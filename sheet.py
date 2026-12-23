@@ -10,6 +10,7 @@ from ezdxf.enums import TextEntityAlignment
 
 from model import UV, VIEWS, FAMILIES, drawing_name, number
 from projection import project
+from placement import Layout
 from callouts import annotate_bores
 
 # Layer -> CAD index, plotted weight (hundredths of mm), print colour.
@@ -63,6 +64,7 @@ class Sheet:
         rules = rules or {}
         self.scale = choose_scale(size)
         self.views = locations(size, self.scale)
+        self.label_boxes = []
         self.doc = doc = ezdxf.new("R2010", units=ezdxf.units.MM)
         self.m = doc.modelspace()
         doc.header["$MEASUREMENT"] = 1
@@ -96,6 +98,10 @@ class Sheet:
         self.m.add_line(self.pt(*a), self.pt(*b), dxfattribs={"layer": layer})
 
     def text(self, x, y, text, h=2.5, pen="TEXT", align="L", bold=False, max_width=None):
+        if pen in ("HOLE-ID", "HOLE-CALL", "TEXT", "ISO"):
+            width = len(str(text).replace("%%c","Ø"))*h*.91
+            left = x - {"L": 0, "R": width, "C": width/2}[align]
+            self.label_boxes.append((left, y-h*.7, left+width, y+h*.7))
         align = {"L": TextEntityAlignment.MIDDLE_LEFT, "R": TextEntityAlignment.MIDDLE_RIGHT,
                  "C": TextEntityAlignment.MIDDLE_CENTER}[align]
         attrs = {"layer": pen, "style": "Bold" if bold else "Regular"}
@@ -236,9 +242,9 @@ class Sheet:
                 self.curve(c, (x,y), self.scale, "HIDDEN" if c.hidden else "PROFILE")
         iso = [c for c in project(shape, "iso") if not c.hidden]
         self.isometric(iso)
-        self.dimensions(projected, data)
         taken = self.centers(data, projected)
         annotate_bores(self, data, projected, taken)
+        self.dimensions(projected, data)
         return projected
 
     def label(self, x, y, text):
@@ -273,33 +279,16 @@ class Sheet:
         od = max((step["diameter"]*self.scale for step in sections),default=0)
         def pattern(axis_name, length):
             return "%%c<>" if axis==axis_name and abs(od-length)<1e-5 else "<>"
-        self.dim((x,y+d), (x+w,y+d), (x,y+d+14), pattern=pattern("Z",w))
         ref = axis in ("X","Z") and abs(od-d)<1e-5
-        self.dim((x,y), (x,y+d), (x-15,y), True, "(<>)" if ref else "<>")
-        self.dim((a,b), (a,b+h), (a-15,b), True, pattern("X",h))
-        rows = [r for r in data["holes"] if r["axis"]=="Z"]
-        if rows:
-            # Extremal U/V locations are useful dimensions even with an ordinate table.
-            u0, u1 = min(r["u"] for r in rows), max(r["u"] for r in rows)
-            v0, v1 = min(r["v"] for r in rows), max(r["v"] for r in rows)
-            for axis, p, q in [("u",u0,u1), ("v",v0,v1)]:
-                vert = axis == "v"
-                def anchor(value):
-                    near = [r for r in rows if abs(r[axis]-value)<1e-5]
-                    item = max(near,key=lambda r:r["u"]) if vert else min(near,key=lambda r:r["v"])
-                    return x+item["u"]*self.scale, y+item["v"]*self.scale
-                base = (x+w+13,y) if vert else (x,y-13)
-                def fits(val):
-                    # The supplemental dimensions can be omitted when a
-                    # decimal label would overlap either extension line.
-                    text = "("+number(val)+")"
-                    width = 3.5*sum(.45 if ch in ".()" else .84 for ch in text)
-                    return val*self.scale>=width+2
-                if (q-p)*self.scale >= 17 and fits(q-p):
-                    self.dim(anchor(p), anchor(q), base, vert, "(<>)")
-                if p*self.scale >= 11 and fits(p):
-                    self.dim((x+w,y) if vert else (x,y), anchor(p), base, vert, "(<>)")
-        self.corner_radius(projected["top"])
+        self.round_corners = self.corner_radius(projected["top"])
+        Layout(self, data).arrange(projected, (pattern("Z", w), "(<>)" if ref else "<>", pattern("X", h)))
+        if self.round_corners:
+            p, r = self.round_corners
+            dim = self.m.add_radius_dim(center=self.pt(*p), radius=r, location=self.pt(x+w+9,y+d+9),
+                                        text="4×<>", dimstyle=STYLE, dxfattribs={"layer":"DIM"})
+            dim.render()
+            self.finish_dim(dim)
+
         self.turned_dimensions(data)
 
     def corner_radius(self, top):
@@ -317,10 +306,7 @@ class Sheet:
         if len(matches)==4 and max(c.radius for c in matches.values())-min(c.radius for c in matches.values())<1e-5:
             r = matches[0].radius
             p = x+w-r*self.scale, y+d-r*self.scale
-            dim = self.m.add_radius_dim(center=self.pt(*p), radius=r, location=self.pt(x+w+9,y+d+9),
-                                        text="4×<>", dimstyle=STYLE, dxfattribs={"layer":"DIM"})
-            dim.render()
-            self.finish_dim(dim)
+            return p, r
 
     def turned_dimensions(self, data):
         axis = data["turning_axis"]

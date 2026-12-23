@@ -309,6 +309,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
           <dd><span><b>X</b><strong id="x"></strong></span><span><b>Y</b><strong id="y"></strong></span><span><b>Z</b><strong id="z"></strong></span></dd>
         </div>
       </dl>
+      <details id="dimension-plan" hidden></details>
       <div id="warnings" hidden></div>
       <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg><span id="note"></span></p>
     </section>
@@ -679,6 +680,7 @@ function display(data) {
   $('score').textContent=Number.isFinite(data.score)?Math.round(100*data.score)+'%':'';
   $('holes').textContent=data.hole_count;
   data.size.forEach((v,i)=>{$('xyz'[i]).textContent=Number(Number(v).toFixed(3)).toString();});
+  window.dimensionTools.plan(data.dimension_plan);
   const warnings = data.warnings || [];
   const alerts = warnings.filter(message => !message.startsWith('加工前'));
   $('warnings').hidden=!alerts.length;
@@ -812,6 +814,7 @@ $('close').onclick=()=>$('guide').close();
 <script src="/session.js"></script>
 <script src="/auth.js"></script>
 <script src="/teach.js"></script>
+<script src="/decision.js"></script>
 <script src="/pdm.js"></script>
 <script>convert(null);</script>
 </body>

@@ -15,7 +15,7 @@ def _step_features():
     oriented, report = analyze(read_solid(Path("part.step")), orientation="auto")
     features, _, _ = descriptors(oriented)
     kinds = Counter(row["kind"] for row in report["holes"])
-    return {
+    info = {
         "family": report["family"], "size": report["size"],
         "features": {key: round(value, 6) for key, value in features.items()},
         "stats": {"holes": report["hole_count"], "through": kinds["THRU"],
@@ -23,7 +23,16 @@ def _step_features():
     }
 
 
-def _inspect_step(step):
+    if Path("match").exists():
+        from correspondence import geometry
+        try:
+            info["geometry"] = geometry(oriented, report)
+        except (ValueError, RuntimeError, ArithmeticError):
+            info["geometry"] = None
+    return info
+
+
+def _inspect_step(step, *, align=False):
     from cad_runtime import cad_python
     import references
 
@@ -35,6 +44,8 @@ def _inspect_step(step):
         with tempfile.TemporaryDirectory(prefix="stepdraft-pdm-") as tmp:
             folder = Path(tmp)
             (folder / "part.step").write_bytes(step)
+            if align:
+                (folder / "match").touch()
             # Keep Open CASCADE diagnostics separate from the JSON response.
             env = references._worker_env()
             env["TMPDIR"] = tmp
@@ -116,13 +127,17 @@ def compare_dimensions(doc, extents):
 
 
 def prepare(step: bytes, drawing: bytes, ext: str, *, include_rules=False) -> dict:
-    """Return only aggregate descriptors and candidate styles for human review."""
+    """The local review panel may also request temporary projection geometry."""
     import references
 
-    data = _inspect_step(step)
-    reference = references.summarize(drawing, ext, extents=data["size"], include_rules=include_rules)
+    data = _inspect_step(step, align=include_rules)
+    reference = references.summarize(drawing, ext, extents=data["size"], include_rules=include_rules,
+                                     geometry=data.pop("geometry", None))
     if include_rules:
         data["rules"] = reference.pop("rules")
+        data["alignment"] = reference.pop("alignment")
+        if not data["alignment"]["views"]:
+            reference["warnings"].append("無法唯一對齊毫米原尺寸正投影，僅提取圖層與樣式。")
     data["matched_extents"] = reference.pop("matched_extents")
     warnings = reference.pop("warnings")
     warnings.append("外形比對只查找相差不超過 0.05 mm 的線性尺寸，請另核對料號與版次。")

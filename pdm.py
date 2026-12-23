@@ -333,6 +333,8 @@ def store(pair, data, directory, source):
             accepted["layers"][role] = candidate
         if "DIM" in accepted["layers"]:
             accepted["layers"]["DIM"] = dict(accepted["layers"]["DIM"], aci=aci)
+        import engineering
+        engineering.approve(db, row.lastrowid, result, data)
         db.execute("INSERT INTO conventions VALUES(?,?,?)", (row.lastrowid, source,
                    json.dumps(accepted, allow_nan=False)))
     return {"saved":True}

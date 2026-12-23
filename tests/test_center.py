@@ -129,6 +129,8 @@ class Center(unittest.TestCase):
     def test_real_dwg_in_and_cad_out(self):
         approval, result = self.analyze(DXF.with_suffix(".dwg"))
         self.assertEqual(result["rules"]["dimensions"]["dimasz"], 3.5)
+        self.assertEqual(len(result["alignment"]["items"]), 8)
+        self.assertEqual(result["alignment"]["unmatched"], 0)
         self.assertEqual(result["rules"]["layers"]["PROFILE"]["weight"], 50)
         self.folder.run("approve", dict(approval, aci=6))
         meta = convert(MODEL, self.tmp / "out", use_library=True)

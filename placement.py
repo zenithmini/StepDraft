@@ -1,0 +1,155 @@
+"""Dimension selection and constrained paper-space layout for orthographic views."""
+from collections import defaultdict
+
+from dimensioning import AXES, SIDES, Neighbors, candidates
+
+
+def intersects(a, b, margin=.6):
+    return all(a[k] < b[k+2]+margin and b[k] < a[k+2]+margin for k in (0, 1))
+
+
+def rectangle(i, start, end, low, high):
+    return (start, low, end, high) if not i else (low, start, high, end)
+
+
+def _connected(graph, a, b):
+    # Do not close a redundant linear dimension chain.
+    visited, stack = set(), [a]
+    while stack:
+        p = stack.pop()
+        if p == b:
+            return True
+        if p not in visited:
+            visited.add(p)
+            stack.extend(graph[p])
+    return False
+
+
+class Layout:
+    def __init__(self, sheet, data):
+        self.sheet = sheet
+        self.data = data
+        self.scale = sheet.scale
+        self.pen = sheet.doc.dimstyles.get("JIS-MM").dxf
+        self.blocked = [(x-2, y-2, x+w+2, y+h+2) for x, y, w, h in sheet.views.values()]
+        self.labels = list(sheet.label_boxes)
+        x, y, w, h = sheet.views["top"]
+        self.blocked.append((x+w+26, y-6, 292, 273))
+        if sheet.round_corners:
+            self.blocked.append((x+w-1, y+h+2, x+w+21, y+h+18))
+        if data["turning_axis"] == "X" and len(data["outer_sections"]) > 1:
+            x, y, w, h = sheet.views["front"]
+            self.blocked.extend([(x-3, y+h+7, x+w+4, y+h+19), (x+w+5, y-2, x+w+20, y+h+2)])
+        self.lines = []
+        self.chains = defaultdict(lambda: defaultdict(set))
+        self.log = data["dimension_plan"] = []
+        self.model = Neighbors(data.pop("_training", []))
+
+    def proposal(self, c, side, gap, pattern):
+        i, j = c["i"], 1-c["i"]
+        x, y, w, h = self.sheet.views[c["view"]]
+        high = side == SIDES[i][1]
+        edge = (x, y)[j]+((w, h)[j] if high else 0)
+        base = edge+gap*(1 if high else -1)
+        points, spans, extensions = [], [], []
+        for v, anchors in [(c["a"], c["first"]), (c["b"], c["second"])]:
+            along = (x, y)[i]+v*self.scale
+            cross = edge
+            if anchors:
+                pick = max if high else min
+                cross = (x, y)[j]+pick(p[j] for p in anchors)*self.scale
+            points.append((along, cross) if not i else (cross, along))
+            spans.append(along)
+            end = base+self.pen.dimexe*(1 if high else -1)
+            extensions.append(rectangle(i, along-.15, along+.15, min(end,cross), max(end,cross)))
+        a, b = spans
+        center = (a+b)/2
+        text = f'{c["value"]:.{self.pen.dimdec}f}'
+        if self.pen.dimzin & 8 and "." in text:
+            text = text.rstrip("0").rstrip(".")
+        text = pattern.replace("<>", text).replace("%%c","Ø")
+        width = self.pen.dimtxt * sum(.5 if ch in "()." else .88 for ch in text)
+        height = self.pen.dimtxt
+        # Reserve the text and baseline separately so adjacent chains can share an endpoint.
+        bounds = rectangle(i, center-width/2-.7, center+width/2+.7, base-height-2, base+height+2)
+        line = rectangle(i, a+.5, b-.5, base-.4, base+.4)
+        short = b-a < width+2
+        clear = (not short and all(r[0] >= 11 and r[2] <= 301 and r[1] >= 39 and r[3] <= 286
+                 and not any(intersects(r, obstacle) for obstacle in self.blocked+self.labels)
+                 for r in [line, bounds]) and
+                 not any(intersects(r, bounds) for r in self.lines) and
+                 not any(intersects(r, label) for r in extensions for label in self.labels))
+        return dict(points=points, base=(a, base) if not i else (base, a), bounds=bounds,
+                    lines=[line, *extensions], clear=clear, short=short, side=side, gap=gap)
+
+    def place(self, c, prediction, pattern, default_side, default_gap):
+        i = c["i"]
+        mandatory = c["kind"] == "overall"
+        entry = {k:c[k] for k in ("label", "view", "axis", "kind", "value")}
+        entry.update(votes=prediction["votes"], score=prediction["score"], reason=prediction["reason"],
+                     placed=False, preferred=prediction["side"], preferred_gap=prediction["gap"])
+        self.log.append(entry)
+        if not prediction["selected"]:
+            return
+        graph = self.chains[c["view"], i]
+        if _connected(graph, c["a"], c["b"]):
+            entry.update(reason="避免封閉尺寸鏈")
+            return
+        side = prediction["side"] or default_side
+        gap = min(24, max(9, prediction["gap"] or default_gap))
+        options = []
+        for s in dict.fromkeys((side, *SIDES[i])):
+            for g in dict.fromkeys((gap, default_gap, 10, 18, 22, 26, 30)):
+                options.append(self.proposal(c, s, g, pattern))
+                if options[-1]["clear"]:
+                    break
+            if options[-1]["clear"]:
+                break
+        result = options[-1]
+        if not result["clear"]:
+            if not mandatory:
+                entry.update(reason="文字空間不足" if result["short"] else "避讓後空間不足")
+                return
+            # Never silently drop an overall dimension. Use the established view lane.
+            result = self.proposal(c, default_side, default_gap, pattern)
+            self.data["warnings"].append(c["label"]+" 的標註空間有限，請複核。")
+        self.sheet.dim(*result["points"], result["base"], bool(i), pattern)
+        self.lines.extend(result["lines"])
+        self.labels.append(result["bounds"])
+        graph[c["a"]].add(c["b"])
+        graph[c["b"]].add(c["a"])
+        entry.update(placed=True, side=result["side"], gap=result["gap"],
+                     moved=result["side"] != side or gap != result["gap"], clear=result["clear"])
+
+    def arrange(self, projected, patterns):
+        # Always keep X, Y, Z in this order for DXF round-trip checks.
+        required = {}
+        optional = []
+        for view in AXES:
+            edges = [c.points for c in projected[view] if not c.hidden and c.kind == "LINE"]
+            choices = list(candidates(self.data, view, edges))
+            for c in choices:
+                i, kind, axis = c["i"], c["kind"], c["axis"]
+                default = view == "top" and (kind == "span" and c["value"]*self.scale >= 17 or
+                    kind == "low" and c["value"]*self.scale >= 11 and
+                    not any(o["i"] == i and o["kind"] == "low" and o["b"] < c["b"] for o in choices))
+                p = self.model.predict(c, default, choices)
+                if kind == "overall":
+                    preferred = view == ("front" if axis == "Z" else "top")
+                    if self.data["turning_axis"] and not preferred:
+                        continue
+                    rank = (p["votes"], preferred)
+                    if axis not in required or required[axis][0] < rank:
+                        required[axis] = (rank, c, p)
+                elif default or p["votes"]:
+                    if self.data["turning_axis"] and kind == "step":
+                        continue
+                    optional.append((c, p))
+        for axis, pattern in zip("XYZ", patterns):
+            _, c, prediction = required[axis]
+            self.place(c, prediction, pattern, "left" if c["i"] else "top", 15 if c["i"] else 14)
+        # Reviewed choices have priority over heuristic references in the same lane.
+        for c, prediction in sorted(optional, key=lambda cp: -int(bool(cp[1]["votes"]))):
+            self.place(c, prediction, "(<>)", "right" if c["i"] else "bottom", 13)
+        if any(not r["placed"] and "空間不足" in r["reason"] for r in self.log):
+            self.data["warnings"].append("部分參考尺寸無足夠空間，請核對標註決策與孔表。")
