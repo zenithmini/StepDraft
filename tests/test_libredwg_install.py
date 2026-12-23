@@ -120,6 +120,21 @@ class InstallerTests(unittest.TestCase):
             install.install("win-x64", lambda _: False)
         self.assertEqual(install.cached(), old)
 
+    def test_mac_build_uses_temporary_pkgconf_without_user_path_or_credentials(self):
+        content = io.BytesIO()
+        with zipfile.ZipFile(content, "w") as bundle:
+            bundle.writestr("pkgconf/.bin/pkgconf", b"program")
+        self.response(content.getvalue())
+        with (patch.object(install.platform, "machine", return_value="x86_64"),
+              patch.object(install.shutil, "which", return_value=None),
+              patch.dict(install.PACKAGES, {"pkgconf-x86_64": ("https://example.invalid/", checksum(content.getvalue()))}),
+              patch.dict(os.environ, XAI_API_KEY="private", PATH="untrusted")):
+            env = install._build_env(self.temp)
+            self.assertNotIn("untrusted", env["PATH"])
+            self.assertNotIn("XAI_API_KEY", env)
+            self.assertEqual(Path(env["PKG_CONFIG"]).read_bytes(), b"program")
+            self.assertEqual(Path(env["PKG_CONFIG"]).parent, self.temp)
+
     def test_apple_archive_only_extracts_known_files_and_scopes_dyld(self):
         target = self.temp / "mac tools"
         target.mkdir()

@@ -24,6 +24,15 @@ PACKAGES = {
     "win-x64": ("https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15-win64.zip", WINDOWS),
     "mac-arm64": ("https://ghcr.io/v2/homebrew/core/libredwg/blobs/sha256:" + SEQUOIA, SEQUOIA),
     "source": ("https://ftp.gnu.org/gnu/libredwg/libredwg-0.15.tar.xz", SOURCE),
+    # pkg-config is required by the GNU configure script but does not ship with Xcode.
+    "pkgconf-x86_64": (
+        "https://files.pythonhosted.org/packages/df/ea/3d7f83f95f53190d1b9abb9f67b5dfdc3ece092110a0bc1fc60115dcfad9/"
+        "pkgconf-3.0.7.post0-py3-none-macosx_10_9_x86_64.whl",
+        "3a688f02e12602b4a2be79d9a54ed598d5c44fc2fe042a7501aae53054e4688d"),
+    "pkgconf-arm64": (
+        "https://files.pythonhosted.org/packages/bf/67/fcd20a9e78fd6bba952e982a86e98e0240a95a216143eab389cbef045d43/"
+        "pkgconf-3.0.7.post0-py3-none-macosx_11_0_arm64.whl",
+        "47cbf6889d84297b9a4e1741ae016daa4e198f3ec8bab7ce74554cc50b77cce4"),
 }
 # Also validate cached binaries before use, including the libraries loaded by them.
 FILES = {
@@ -131,6 +140,22 @@ def unpack(archive, folder, package):
                 (folder / name).chmod(0o700)
 
 
+def _build_env(work):
+    env = {"HOME": str(work), "TMPDIR": str(work), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+           "LC_ALL": "C", "CFLAGS": "-O0 -g0"}
+    if shutil.which("pkg-config", path=env["PATH"]) is None:
+        package = "pkgconf-" + platform.machine()
+        archive = work / "pkgconf.whl"
+        download(package, archive)
+        tool = work / "pkg-config"
+        with zipfile.ZipFile(archive) as bundle:
+            tool.write_bytes(bundle.read("pkgconf/.bin/pkgconf"))
+        tool.chmod(0o700)
+        env["PATH"] = str(work) + os.pathsep + env["PATH"]
+        env["PKG_CONFIG"] = str(tool)
+    return env
+
+
 def build(archive, folder):
     # Older macOS and Intel bottles predate important DWG reader fixes.
     # Build the pinned GNU distribution instead, without installing system files.
@@ -140,8 +165,7 @@ def build(archive, folder):
         with tarfile.open(archive, "r:xz") as bundle:
             bundle.extractall(work, filter="data")
         source = work / ("libredwg-" + VERSION)
-        env = {"HOME": tmp, "TMPDIR": tmp, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-               "LC_ALL": "C", "CFLAGS": "-O0 -g0"}
+        env = _build_env(work)
         for args in (
             ["./configure", "--disable-shared", "--enable-static", "--disable-bindings",
              "--disable-docs", "--disable-python", "--disable-json", "--disable-dependency-tracking",
@@ -149,8 +173,12 @@ def build(archive, folder):
             ["/usr/bin/make", "-j2", "-C", "src", "libredwg.la"],
             ["/usr/bin/make", "-j2", "-C", "programs", *COMMANDS],
         ):
-            subprocess.run(args, cwd=source, env=env, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=600)
+            result = subprocess.run(args, cwd=source, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+            if result.returncode:
+                # Keep the compiler diagnostic in the local terminal, out of the browser.
+                print(result.stdout[-3000:].decode("utf-8", errors="replace"), file=sys.stderr)
+                result.check_returncode()
         for name in COMMANDS:
             shutil.copyfile(source / "programs" / name, folder / name)
             (folder / name).chmod(0o700)

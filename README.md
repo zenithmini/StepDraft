@@ -159,7 +159,7 @@ Windows 與 Mac 透過出圖、PDM、AI 連線啟動腳本或 `--check` 執行�
 |---|---|
 |Windows 10／11 x64|[LibreDWG 官方 win64 ZIP](https://github.com/LibreDWG/libredwg/releases/tag/0.15)|
 |Apple Silicon，macOS 15 以上|[Homebrew 預編譯套件](https://formulae.brew.sh/formula/libredwg)（ghcr.io），無須先安裝 Homebrew|
-|較早的 macOS 或 Intel Mac|從 [GNU](https://ftp.gnu.org/gnu/libredwg/) 下載原始碼並在本機編譯。若缺 Apple 命令列工具，先執行 `xcode-select --install`，完成後重啟 StepDraft|
+|較早的 macOS 或 Intel Mac|從 [GNU](https://ftp.gnu.org/gnu/libredwg/) 下載原始碼並在本機編譯。需要時會從 [PyPI](https://pypi.org/project/pkgconf/3.0.7.post0/) 下載並驗證暫用的 pkgconf，編譯後自動清除。若缺 Apple 命令列工具，先執行 `xcode-select --install`，完成後重啟 StepDraft|
 
 若下載受阻或驗證失敗，仍可啟動網頁、匯入 DXF 及輸出 DXF、PDF。排除問題後重啟即可重試。公司可設定環境變數 `STEPDRAFT_DWG_AUTO=0` 停用 LibreDWG 自動下載，或將 `LIBREDWG_BIN` 設為核准工具所在資料夾的絕對路徑。設定路徑後只使用指定目錄，會略過自動下載。若要恢復預設行為，請清除這兩個變數並重新啟動。
 

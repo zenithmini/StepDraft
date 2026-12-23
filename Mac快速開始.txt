@@ -22,7 +22,7 @@ StepDraft PDM  ｜  Mac 本機試用
 
 • 待範例出圖完成，把 examples/MP-120/MP-120.dwg 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。應看到 11 個圖層、8 個原生尺寸、DIMTXT 3.5、單位 mm。
 • 實際使用時先載入 STEP，再匯入同版次的加工圖。每次一張，最多 40 MiB。只開啟可信圖檔。參考圖在本機分析，原檔不變，不需 AutoCAD 或 AI 帳號。
-• 首次啟動會檢查 dwg2dxf 並試讀 MP-120.dwg。若找不到可用工具，Apple Silicon 搭配 macOS 15 以上會從 ghcr.io 下載 Homebrew 的 LibreDWG 0.15 預編譯套件，無須先裝 Homebrew。較早的 macOS 或 Intel Mac 會從 ftp.gnu.org 下載 0.15 原始碼並編譯。若缺 Apple 命令列工具，先在終端機執行 xcode-select --install，完成後重啟 StepDraft。
+• 首次啟動會檢查 dwg2dxf 並試讀 MP-120.dwg。若找不到可用工具，Apple Silicon 搭配 macOS 15 以上會從 ghcr.io 下載 Homebrew 的 LibreDWG 0.15 預編譯套件，無須先裝 Homebrew。較早的 macOS 或 Intel Mac 會從 ftp.gnu.org 下載 0.15 原始碼並編譯。需要時會從 files.pythonhosted.org 下載並驗證編譯用的 pkgconf，完成後自動清除。若缺 Apple 命令列工具，先在終端機執行 xcode-select --install，完成後重啟 StepDraft。
 • 下載後會核對 SHA-256，安裝到專案內的 .venv/libredwg，之後可離線沿用，不改系統 PATH。若下載或驗證失敗，可先匯入 DXF 及輸出 DXF、PDF，排除問題後重啟。部分 DWG 無法辨識時請另存 DXF。
 • 公司可用 STEPDRAFT_DWG_AUTO=0 停用 LibreDWG 自動下載。若設定 LIBREDWG_BIN，請填核准工具所在資料夾的絕對路徑。程式只使用該目錄，取消設定可恢復自動偵測。
 
