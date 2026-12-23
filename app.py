@@ -4,6 +4,7 @@ from base64 import b64encode
 from collections import Counter
 from cad_runtime import cad_python
 import learning
+import libredwg_tools
 import references
 import secrets
 import pdm
@@ -166,6 +167,7 @@ class Service(BaseHTTPRequestHandler):
                 if action != "list":
                     self.server.sample = None
                 result["connection"] = self.server.review.status()
+                result["dwg_issue"] = libredwg_tools.issue
                 return self.respond(result)
             if action == "review":
                 return self.respond(self.server.review.ask(data))
@@ -232,6 +234,7 @@ if __name__ == "__main__":
     if opts.host not in ("localhost","127.0.0.1"):
         parser.error("此版本只供本機使用。")
     from cloud import Review
+    libredwg_tools.prepare()
     with ThreadingHTTPServer((opts.host,opts.port),Service) as server:
         server.review = Review()
         server.portal = pdm.Portal()

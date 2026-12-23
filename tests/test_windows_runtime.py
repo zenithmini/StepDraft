@@ -35,7 +35,8 @@ class WindowsRuntimeTests(unittest.TestCase):
             self.assertEqual(learning.data_root(), (base / "pdm-test").resolve())
 
     def test_native_exe_lookup_ignores_cmd_and_implicit_current_directory(self):
-        with patch.object(libredwg_tools, "sys", WINDOWS):
+        with (patch.object(libredwg_tools, "sys", WINDOWS),
+              patch.object(libredwg_tools.installer, "ROOT", self.root / "none")):
             folder = self.root / "安裝 目錄"
             folder.mkdir()
             os.environ["LIBREDWG_BIN"] = str(folder)

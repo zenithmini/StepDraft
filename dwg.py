@@ -9,7 +9,7 @@ import tempfile
 
 import ezdxf
 
-from libredwg_tools import locate
+from libredwg_tools import command_env, locate
 
 
 def _commands():
@@ -140,7 +140,7 @@ def export_dwg(dxf: Path) -> Path | None:
                 [read, "part.dwg"],
                 [recover, "-o", "check.dxf", "part.dwg"],
             ):
-                subprocess.run(argv, cwd=folder, check=True, timeout=90,
+                subprocess.run(argv, cwd=folder, env=command_env(argv[0]), check=True, timeout=90,
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             _verify(dxf, folder / "check.dxf")
             (folder / "part.dwg").replace(target)

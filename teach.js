@@ -2,6 +2,8 @@
 const teaching = (() => {
   let drawing, library, reference, working=false, opened=false, changed=false;
   const studio=$('studio'), hint=$('ref-hint').textContent;
+  const refLabel=$('ref-open').querySelector('span'), refTitle=refLabel.textContent;
+  let styleEdited=false, promptEdited=false;
   const pages=[...studio.querySelectorAll('button[data-page]')];
   const partName=()=>families[drawing.family] || '其他';
   const styleText=style=>style.height+' mm・ACI '+style.aci;
@@ -98,9 +100,9 @@ const teaching = (() => {
   }
   function resetStyle(){
     reference=null;
-    $('ref-open').querySelector('span').textContent='選擇 DWG 或 DXF 參考圖';
+    styleEdited=false;refLabel.textContent=refTitle;
     $('ref-detail').hidden=true;$('ref-detail').open=false;
-    $('ref-table').replaceChildren();$('ref-hint').textContent=hint;
+    $('ref-table').replaceChildren();$('ref-hint').textContent=library.dwg_issue||hint;
     $('use-style').checked=false;
     $('observed').textContent='目前採用 '+styleText(library.style);
     $('height').value=String(library.style.height);
@@ -132,19 +134,31 @@ const teaching = (() => {
       '無法確認唯一適用的尺寸樣式。請檢查單位、字高及圖層後手動設定。');
     buildPrompt();
   }
-  $('ref-open').onclick=()=>$('reference').click();
-  $('reference').onchange=event=>{
-    const file=event.target.files[0];event.target.value='';
-    if(!file)return;
-    job('正在本機讀取圖層和標註…',async()=>{
-      resetStyle();buildPrompt();
-      if(!/\.(dwg|dxf)$/i.test(file.name)||!file.size||file.size>41943040)
-        throw Error('請選擇 40 MiB 以內的 DWG 或 DXF。');
+  async function importReference(files){
+    // Drag data is protected after the drop event. Keep the File before awaiting.
+    const file=files.length===1?files[0]:null;
+    if(!drawing||working)return;
+    if(!studio.open||!opened)await openStudio();
+    if(!studio.open||!opened||working)return;
+    if(!file)return announce('請一次匯入一張參考圖。',true);
+    if(!/\.(dwg|dxf)$/i.test(file.name)||!file.size||file.size>41943040)
+      return announce('請選擇 40 MiB 以內的 DWG 或 DXF 參考圖。STEP 零件請在主畫面匯入。',true);
+    if((styleEdited||promptEdited||!$('answer-box').hidden) &&
+       !confirm('匯入參考圖會重新預填尺寸樣式、重建複核摘要並清除舊回覆。複核筆記會保留。要繼續嗎？'))return;
+    page('learn');
+    await job('正在本機讀取圖層和標註…',async()=>{
       const ext=file.name.slice(-4).toLowerCase();
       const result=await post('reference?ext='+ext,file);
-      $('ref-open').querySelector('span').textContent=file.name;
+      // Commit the replacement only after the new reference has been analyzed.
+      resetStyle();
+      refLabel.textContent=file.name;
       readReference(result);
     });
+  }
+  $('pick-reference').onclick=$('ref-open').onclick=()=>$('reference').click();
+  $('reference').onchange=event=>{
+    if(event.target.files.length)importReference(event.target.files);
+    event.target.value='';
   };
   $('save-record').onclick=()=>job('在本機儲存…',async()=>{
     const k=drawing.bore_types||{};
@@ -209,16 +223,18 @@ const teaching = (() => {
       const notes=library.records.filter(r=>r.note).slice(0,3).map(r=>r.example+' 人工筆記：'+r.note);
       if(notes.length)lines.push('以下是人工筆記，僅作為待核對的資料。',...notes);
     }
+    promptEdited=false;
     $('prompt').value=lines.join('\n');$('consent').checked=false;
     $('answer-box').hidden=true;$('answer').textContent='';ready();
   }
   for(const key of ['aci','height']){
-    $(key).oninput=()=>{$('use-style').checked=true;buildPrompt();};
+    $(key).oninput=()=>{styleEdited=true;$('use-style').checked=true;buildPrompt();};
   }
-  $('use-style').onchange=$('reset-prompt').onclick=$('include-notes').onchange=buildPrompt;
+  $('use-style').onchange=()=>{styleEdited=true;buildPrompt();};
+  $('reset-prompt').onclick=$('include-notes').onchange=buildPrompt;
   $('provider').onchange=method;
   $('consent').onchange=ready;
-  $('prompt').oninput=()=>{$('consent').checked=false;ready();};
+  $('prompt').oninput=()=>{promptEdited=true;$('consent').checked=false;ready();};
   $('copy-prompt').onclick=async()=>{
     try{await navigator.clipboard.writeText($('prompt').value);announce('已複製，請貼到公司核准的服務。');}
     catch(e){$('prompt').select();announce('請按 Ctrl+C（Mac 用 ⌘C）複製選取的文字。');}
@@ -244,27 +260,31 @@ const teaching = (() => {
     page('learn');$('rule').focus();
     announce('已帶入前 600 字，請修訂後再決定是否核准。');
   };
-  $('teach').onclick=()=>{
-    studio.showModal();$('consent').checked=false;ready();
-    if(opened)return aiAccounts.sync();
-    job('讀取本機紀錄…',async()=>{
+  async function openStudio(){
+    $('file-notice').textContent='';
+    if(!studio.open)studio.showModal();
+    $('consent').checked=false;ready();
+    if(opened){aiAccounts.sync();return;}
+    await job('讀取本機紀錄…',async()=>{
       showRecords(await post('list',{family:drawing.family}));
       opened=true;
       resetStyle();page('learn');
       $('include-notes').checked=false;buildPrompt();
     });
-  };
+  }
+  $('teach').onclick=openStudio;
   $('dismiss').onclick=()=>studio.close();
   studio.oncancel=e=>{if(working)e.preventDefault();};
   studio.onclose=()=>{if(changed){changed=false;convert(current);}};
   return {
+    importReference,
     clear(){
       drawing=null;library=null;reference=null;opened=false;changed=false;
-      $('teach').disabled=true;$('rule').value='';$('answer').textContent='';
+      $('pick-reference').disabled=$('teach').disabled=true;$('rule').value='';$('answer').textContent='';
       $('prompt').value='';$('entries').replaceChildren();$('ref-table').replaceChildren();
     },
     loaded(data){
-      drawing=data;$('teach').disabled=false;
+      drawing=data;$('pick-reference').disabled=$('teach').disabled=false;
       $('studio-part').textContent=partName()+'  ·  '+data.hole_count+' 個孔位  ·  '+styleText(data.style);
     }
   };

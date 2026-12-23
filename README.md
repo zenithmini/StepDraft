@@ -1,12 +1,12 @@
 # StepDraft｜STEP 轉分層加工圖
 
-StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視圖、等角參考圖、外形尺寸與孔位表。下載可編輯的 DXF、分層 PDF 或包含孔表的 ZIP。另裝 GNU LibreDWG 後，可產生經回讀檢查的 DWG。
+StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視圖、等角參考圖、外形尺寸與孔位表。下載可編輯的 DXF、分層 PDF 或包含孔表的 ZIP。Windows 與 Mac 啟動時會自動準備 GNU LibreDWG，可直接匯入 DWG 參考圖，並在回讀驗證通過後下載 DWG。
 
 **開發試用版**　圖面標示 REVIEW，發行前需由工程師核對尺寸、基準、公差和製程要求。程式採用 JIS 常用標註，尚未驗證完整合規性。
 
 ![StepDraft 使用合成板件 MP-120 顯示 7 個孔位、三視圖和孔位表](docs/stepdraft.png)
 
-上圖使用隨附範例零件及模擬帳號狀態。
+上圖使用隨附的 MP-120 範例零件。
 
 ## 第一次試用
 
@@ -20,6 +20,16 @@ StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視
 |管理 ChatGPT、Grok 公司帳號|`start_windows.bat` → 網頁右上角|`start_mac.command` → 網頁右上角|
 
 先核對隨附的 [MP-120](examples/MP-120/MP-120.pdf) 是否為 120 × 80 × 16 mm、7 個孔位。下載後請保留原始 STEP 及複核所需的圖面，按 Ctrl+C 停止本機服務。公司若限制未簽署腳本，請由資訊人員檢查來源與部署。
+
+## 直接匯入 DWG 或 DXF 參考圖
+
+1. 等待 MP-120 範例出圖完成，把 [MP-120.dwg](examples/MP-120/MP-120.dwg) 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。也可從「製圖學習 → 參考圖與樣式」選檔。
+2. 確認畫面顯示 **11 個圖層、8 個原生尺寸、DIMTXT 3.5、單位 mm**。展開「檢視圖層統計」可核對 DIM 圖層的 ACI 色號 150。
+3. 使用自己的零件時，先匯入 STEP，待出圖完成後再加入同圖號、同版次的加工圖。每次一張，最多 40 MiB。請核對預填的字高與色號後再核准。
+
+參考圖在本機分析，保留原檔和目前的 STEP 零件，不需 AutoCAD 或 AI 帳號。只開啟來源可信的圖檔。部分 DWG 版本或圖元可能無法辨識，遇到問題可另存 DXF 匯入。
+
+![在本機讀取 MP-120.dwg 的圖層、標註和尺寸樣式](docs/dwg.png)
 
 ## 登入公司 ChatGPT 或 Grok
 
@@ -141,13 +151,23 @@ python3.15 -I -X utf8 -u setup_stepdraft.py --check
 .venv/bin/python convert.py examples/MP-120.step -o drawings
 ```
 
-### DWG 選配工具
+### LibreDWG 自動安裝與公司部署
 
-預設提供 DXF、PDF、SVG、CSV 和 JSON。另裝 [GNU LibreDWG](https://www.gnu.org/software/libredwg/) 後，將 `LIBREDWG_BIN` 設為包含 `dxf2dwg`、`dwgread` 和 `dwg2dxf` 的目錄，或把該目錄加入 PATH。Windows 需原生 .exe。程式會核對轉回後的單位、圖層、圖元與尺寸，通過才提供 DWG R2000。未裝工具時仍可編修 DXF R2010。
+Windows 與 Mac 透過出圖、PDM、AI 連線啟動腳本或 `--check` 執行時，會先偵測 `dwg2dxf` 並試讀 MP-120.dwg。若缺少可用工具，啟動程式會下載 [GNU LibreDWG](https://www.gnu.org/software/libredwg/) 0.15，核對 SHA-256 後安裝至專案的 `.venv/libredwg`。後續啟動與命令列轉圖可離線沿用，不會全域安裝或修改系統 PATH。
+
+|環境|自動安裝來源|
+|---|---|
+|Windows 10／11 x64|[LibreDWG 官方 win64 ZIP](https://github.com/LibreDWG/libredwg/releases/tag/0.15)|
+|Apple Silicon，macOS 15 以上|[Homebrew 預編譯套件](https://formulae.brew.sh/formula/libredwg)（ghcr.io），無須先安裝 Homebrew|
+|較早的 macOS 或 Intel Mac|從 [GNU](https://ftp.gnu.org/gnu/libredwg/) 下載原始碼並在本機編譯。若缺 Apple 命令列工具，先執行 `xcode-select --install`，完成後重啟 StepDraft|
+
+若下載受阻或驗證失敗，仍可啟動網頁、匯入 DXF 及輸出 DXF、PDF。排除問題後重啟即可重試。公司可設定環境變數 `STEPDRAFT_DWG_AUTO=0` 停用 LibreDWG 自動下載，或將 `LIBREDWG_BIN` 設為核准工具所在資料夾的絕對路徑。設定路徑後只使用指定目錄，會略過自動下載。若要恢復預設行為，請清除這兩個變數並重新啟動。
+
+匯入需要 `dwg2dxf`，輸出另需 `dxf2dwg` 和 `dwgread`。Windows 需原生 EXE 與相依 DLL。程式會核對轉回後的單位、圖層、圖元與尺寸，通過才提供 DWG R2000。仍可編修 DXF R2010。
 
 ### 相依套件與授權
 
-套件由安裝程式另行下載。使用 [CadQuery](https://github.com/CadQuery/cadquery)、[Open CASCADE](https://dev.opencascade.org/)、[ezdxf](https://github.com/mozman/ezdxf) 和 [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html#license)。PyMuPDF 提供 AGPL 與商業授權，選用的 GNU LibreDWG 另依 GPL 授權。部署、整合或再散布前請核對各項適用條款，尤其是閉源發行或對外提供服務時。
+套件由安裝程式另行下載。使用 [CadQuery](https://github.com/CadQuery/cadquery)、[Open CASCADE](https://dev.opencascade.org/)、[ezdxf](https://github.com/mozman/ezdxf) 和 [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html#license)。PyMuPDF 提供 AGPL 與商業授權，GNU LibreDWG 另依 GPL 授權。部署、整合或再散布前請核對各項適用條款，尤其是閉源發行或對外提供服務時。
 
 ## 適用範圍
 

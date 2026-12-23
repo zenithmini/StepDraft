@@ -294,6 +294,10 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
         <label><input type="radio" class="visually-hidden" name="orientation" value="auto" checked><span><svg aria-hidden="true"><use href="#i-auto"/></svg>自動選向</span></label>
         <label><input type="radio" class="visually-hidden" name="orientation" value="original"><span><svg aria-hidden="true"><use href="#i-axes"/></svg>原始軸向</span></label>
       </div>
+      <button id="pick-reference" disabled aria-haspopup="dialog" aria-controls="studio">
+        <svg aria-hidden="true"><use href="#i-upload"/></svg>選擇或拖曳 DWG / DXF 參考圖
+      </button>
+      <p id="file-notice" role="status"></p>
     </section>
     <section id="results" aria-labelledby="results-title" hidden>
       <h2 id="results-title">AI 辨識結果</h2>
@@ -357,7 +361,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     </div>
   </article>
 </main>
-<div id="overlay" hidden>放開以匯入 STEP 檔</div>
+<div id="overlay" hidden></div>
 <dialog id="auth-dialog" aria-labelledby="auth-title">
   <div class="dialog-head">
     <h2 id="auth-title">AI 帳號</h2>
@@ -395,7 +399,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <dt>切換圖層</dt><dd>點「圖層」可逐層檢查線型、線寬和標註。「只看輪廓」僅顯示三視圖的外形線。「全部顯示」會復原預覽。下載的 CAD 檔保留所有圖層。</dd>
     <dt>PDM 資料庫</dt><dd>登入 CP-PDM 請在 Windows 執行 connect_pdm.bat，在 Mac 執行 connect_pdm.command。先掃描最新發行版，再選擇同專案、圖號、版次的配對。核准後，已確認的尺寸樣式才會計入本機同類出圖。一般啟動僅顯示隔離的示範資料。</dd>
     <dt>AI 帳號</dt><dd>點右上角 ChatGPT 或 Grok，依指示安裝官方工具並登入公司帳號。可隨時重新檢查或登出。Grok 需要支援 grok whoami 的最新版 Grok Build CLI。</dd>
-    <dt>製圖學習</dt><dd>讀取本機 DWG 或 DXF，核准同類尺寸字高、圖層色號和複核筆記。「雲端複核」可選擇已登入的服務或手動複製摘要至公司核准的聊天視窗。請先核對摘要與公司資料政策。</dd>
+    <dt>製圖學習</dt><dd>載入 STEP 零件或範例後，將一張 DWG 或 DXF 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。參考圖只供本機分析，不會替換目前零件。核對後可記住同類尺寸字高、圖層色號和複核筆記。「雲端複核」可選擇已登入的服務或手動複製摘要至公司核准的聊天視窗。請先核對摘要與公司資料政策。</dd>
     <dt>下載檔案</dt><dd>下載 DXF 後可在 CAD 軟體編修，也能用 PDF 檢視列印。通過 DWG 轉檔檢查時，畫面會提供 DWG 下載。ZIP 包含所有輸出檔案。</dd>
   </dl>
   <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg>零件類型旁的百分比為模型分類票數占比。僅列出能辨識的完整軸向圓柱孔。加工圖為初稿，請先確認孔位、尺寸、公差及製程需求。</p>
@@ -414,7 +418,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <div id="learn" class="pane">
       <div class="spread"><h3>讀取公司加工圖</h3><small>只在本機分析</small></div>
       <input type="file" id="reference" accept=".dxf,.dwg" hidden>
-      <button id="ref-open"><svg aria-hidden="true"><use href="#i-upload"/></svg><span>選擇 DWG 或 DXF 參考圖</span></button>
+      <button id="ref-open"><svg aria-hidden="true"><use href="#i-upload"/></svg><span>選擇或拖曳 DWG / DXF 參考圖</span></button>
       <p id="ref-hint">請選同類零件，優先使用同圖號、同版次。最多 40 MiB。也可直接輸入樣式。</p>
       <details id="ref-detail" hidden><summary>檢視圖層統計</summary>
         <div class="ref-scroll"><table><thead><tr><th>圖層</th><th>圖元</th><th>尺寸</th><th>ACI</th><th>線寬 mm</th></tr></thead><tbody id="ref-table"></tbody></table></div>
@@ -688,6 +692,7 @@ function display(data) {
 }
 function loading(file) {
   teaching.clear();
+  $('file-notice').textContent='';
   clearLayers();
   filename(file ? file.name : '範例零件');
   $('sample').hidden=!file;
@@ -717,13 +722,12 @@ function problem(message, invalid) {
   $('retry').textContent=invalid?'選擇其他檔案':'重新嘗試';
   $('retry').onclick = invalid ? ()=>$('input').click() : ()=>convert(current);
 }
-async function convert(file, multiple=false) {
+async function convert(file) {
   request?.abort();
   const controller = new AbortController();
   request = controller;
   current=file;
   loading(file);
-  if (multiple) return problem('請一次選擇一個零件。',true);
   if (file && !/\.(step|stp)$/i.test(file.name)) return problem('支援的副檔名為 .step 或 .stp。',true);
   if (file && (!file.size || file.size>40*1024*1024)) return problem('請選擇內容不為空、大小在 40 MB 以內的檔案。',true);
   const orientation = document.querySelector('input[name="orientation"]:checked').value;
@@ -755,23 +759,50 @@ document.querySelectorAll('input[name="orientation"]').forEach(radio=>{
   radio.onchange=()=>{if (current) convert(current);};
 });
 let dragCount=0;
+function endDrop(){
+  dragCount=0;
+  $('overlay').hidden=true;
+  $('studio').classList.remove('ref-drag');
+}
+function dropBlocked(){
+  return document.querySelector('dialog[open]:not(#studio)') || ($('studio').open && $('dismiss').disabled);
+}
 document.addEventListener('dragenter',e=>{
-  if (!e.dataTransfer.types.includes('Files')) return;
-  e.preventDefault(); dragCount++; $('overlay').hidden=false;
+  if(!e.dataTransfer.types.includes('Files'))return;
+  e.preventDefault();
+  if(dropBlocked())return;
+  dragCount++;
+  if($('studio').open){
+    $('studio').classList.add('ref-drag');
+  }else{
+    $('overlay').textContent=$('teach').disabled?'放開以匯入 STEP 零件':'放開以匯入 STEP 零件或 DWG / DXF 參考圖';
+    $('overlay').hidden=false;
+  }
 });
 document.addEventListener('dragover',e=>{
-  if (!e.dataTransfer.types.includes('Files')) return;
-  e.preventDefault();e.dataTransfer.dropEffect='copy';
+  if(!e.dataTransfer.types.includes('Files'))return;
+  e.preventDefault();e.dataTransfer.dropEffect=dropBlocked()?'none':'copy';
 });
 document.addEventListener('dragleave',()=>{
-  dragCount=Math.max(0,dragCount-1);
-  if (!dragCount) $('overlay').hidden=true;
+  if(--dragCount<=0)endDrop();
 });
 document.addEventListener('drop',e=>{
-  e.preventDefault();dragCount=0;$('overlay').hidden=true;
-  const files=e.dataTransfer.files;
-  if ($('studio').open || $('pdm-dialog')?.open || $('auth-dialog').open) return;
-  if (files.length) convert(files[0],files.length>1);
+  if(!e.dataTransfer.types.includes('Files'))return;
+  e.preventDefault();endDrop();
+  if(dropBlocked())return;
+  const files=e.dataTransfer.files, notice=$('file-notice');
+  notice.textContent='';
+  if($('studio').open)return teaching.importReference(files);
+  if(files.length!==1){
+    notice.textContent='請一次拖曳一個零件或一張參考圖。';
+  }else if(/\.(dwg|dxf)$/i.test(files[0].name)){
+    if($('teach').disabled)notice.textContent='請先載入 STEP 零件或範例，再匯入參考圖。';
+    else teaching.importReference(files);
+  }else if(/\.(step|stp)$/i.test(files[0].name)){
+    convert(files[0]);
+  }else{
+    notice.textContent='請選擇 STEP / STP 零件或 DWG / DXF 參考圖。';
+  }
 });
 $('help').onclick=()=>$('guide').showModal();
 $('close').onclick=()=>$('guide').close();

@@ -97,10 +97,10 @@ def summarize(payload: bytes, ext: str, *, extents=None) -> dict:
     if ext == ".dwg":
         if not re.match(rb"AC[0-9]{4}", payload):
             raise ValueError("無法辨識 DWG 檔頭，請重新匯出 DWG 或 DXF。")
-        from libredwg_tools import locate
+        from libredwg_tools import command_env, issue, locate
         convert = locate("dwg2dxf")
         if not convert:
-            raise ValueError("讀取 DWG 需要 GNU LibreDWG 的 dwg2dxf，亦可另存 DXF 後匯入。")
+            raise ValueError(issue or "找不到可用的 dwg2dxf。請連網後重新啟動 StepDraft 以安裝 LibreDWG，或先匯入 DXF。")
 
     # No CAD library or converter runs in the web process. Don't pass AI keys.
     env = _worker_env()
@@ -110,7 +110,7 @@ def summarize(payload: bytes, ext: str, *, extents=None) -> dict:
             (folder / ("reference" + ext)).write_bytes(payload)
             if ext == ".dwg":
                 subprocess.run([str(Path(convert).absolute()), "-o", "reference.dxf", "reference.dwg"],
-                               env=env, cwd=folder, timeout=30, check=True, stdin=subprocess.DEVNULL,
+                               env=command_env(convert), cwd=folder, timeout=30, check=True, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if (folder / "reference.dxf").stat().st_size > 128 * 1024 * 1024:
                 raise ValueError("轉換後的 DXF 超過 128 MiB，請簡化參考圖。")

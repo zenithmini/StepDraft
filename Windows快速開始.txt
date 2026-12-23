@@ -23,11 +23,14 @@ StepDraft  ｜  Windows 使用指南
 • 一般核准資料預設存在 %LOCALAPPDATA%\StepDraft\examples.sqlite3。正式 PDM 核准資料依伺服器及帳號分隔，存在同一目錄下的 pdm-識別碼 子資料夾。這些資料庫未額外加密，請依公司政策保管。Windows 同仁各有自己的本機資料，彼此不會自動同步。
 • 程式只讀取 PDM 文件。配對與核准細節請見「CP-PDM快速開始.txt」。請勿將圖檔、匯出資料、資料庫、憑證或內網設定提交至公開儲存庫。
 
-三、需要 DWG 時
+三、直接匯入 DWG 加工圖
 
-• DXF、PDF 不依賴 AutoCAD 或 LibreDWG。讀取原生 DWG 需要 GNU LibreDWG 的 dwg2dxf.exe。輸出並回讀驗證 DWG 另需 dxf2dwg.exe 及 dwgread.exe。
-• 請由資訊部門提供可信、可在 Windows 原生執行的版本與各自所需 DLL。可在「編輯您帳戶的環境變數」新增使用者變數 LIBREDWG_BIN，值為包含這三個 EXE 的單一資料夾絕對路徑，例如 C:\Tools\LibreDWG\bin，不要加引號。也可以使用 PATH 中的可信絕對路徑。變更後重新開啟啟動程式。
-• 若沒有安裝轉檔工具，或 DWG 回讀驗證失敗，請下載 DXF。可在公司核准的 CAD 軟體開啟 DXF 並另存 DWG，核對圖層、字型與尺寸後再交付。
+• 待範例出圖完成，把 examples\MP-120\MP-120.dwg 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。應看到 11 個圖層、8 個原生尺寸、DIMTXT 3.5、單位 mm。
+• 實際使用時先載入 STEP，再匯入同版次的加工圖。每次一張，最多 40 MiB。只開啟可信圖檔。參考圖在本機分析，原檔不變，不需 AutoCAD 或 AI 帳號。
+• 首次啟動會檢查 dwg2dxf.exe 並試讀 MP-120.dwg。若找不到可用工具，會從官方 GitHub 下載 LibreDWG 0.15 win64 ZIP，核對 SHA-256 後安裝到專案內的 .venv\libredwg，之後可離線沿用，不改系統 PATH。
+  https://github.com/LibreDWG/libredwg/releases/tag/0.15
+• 若下載或驗證失敗，可先匯入 DXF 及輸出 DXF、PDF，排除問題後重啟。部分 DWG 無法辨識時請另存 DXF。輸出 DWG 另需 dxf2dwg.exe 和 dwgread.exe，回讀檢查通過才提供下載。
+• 公司可設定使用者環境變數 STEPDRAFT_DWG_AUTO=0 停用 LibreDWG 自動下載。若設定 LIBREDWG_BIN，請填核准的 EXE 與相依 DLL 所在資料夾的絕對路徑，例如 C:\Tools\LibreDWG\bin，不加引號。程式只使用該目錄，取消設定可恢復自動偵測。變更後請重新啟動。
 
 四、本機訓練與雲端複核
 
@@ -38,7 +41,7 @@ StepDraft  ｜  Windows 使用指南
 
 五、檢查安裝與疑難排解
 
-• 在解壓縮資料夾的檔案總管網址列輸入 cmd，按 Enter。執行下列指令能檢查 Python、安裝套件並轉換範例，不啟動網頁或要求登入。
+• 在解壓縮資料夾的檔案總管網址列輸入 cmd，按 Enter。執行下列指令能檢查 Python、安裝套件、檢查 LibreDWG 並轉換範例，不啟動網頁或要求登入。
   start_windows.bat --check
 • 若找不到 Python，可執行 py -3.15 -V 或 python -V，確認版本。若出現 DLL 載入錯誤，請洽資訊部門確認 Microsoft Visual C++ x64 執行階段與套件安裝。
 • 請勿在不同電腦間複製 .venv 和 .venv-python。搬移位置或升級套件遇到問題時，請在新資料夾重新解壓縮並啟動，保留原資料與訓練結果。

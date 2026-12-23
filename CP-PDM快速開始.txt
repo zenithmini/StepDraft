@@ -2,7 +2,7 @@ StepDraft PDM  ｜  Windows 與 macOS 操作指南
 
 一、先用離線範例試一次
 
-解壓縮整包。請先依「Windows快速開始.txt」或「Mac快速開始.txt」準備 Python 3.15（亦支援 3.12 至 3.14）。第一次執行需連網安裝 Python 套件。首次測試可完全不碰公司主機、內網帳號或雲端 AI。
+解壓縮整包。請先依「Windows快速開始.txt」或「Mac快速開始.txt」準備 Python 3.15（亦支援 3.12 至 3.14）。第一次執行需連網安裝 Python 套件。啟動程式也會檢查 DWG 工具，缺少時自動下載並安裝到專案內。首次測試可完全不碰公司主機、內網帳號或雲端 AI。
 
 1. Windows 雙擊 connect_pdm.bat，Mac 雙擊 connect_pdm.command。終端機詢問 PDM 網址時，直接按 Enter 或 Return。出現網頁後，按「PDM 資料庫」，確認標示「離線示範」。
 2. 按「掃描配對」。內附 4 組，MP-120 與 CB-240 可以分析，另兩組刻意示範缺少 2D、發行版次不同。MP-120 雖有新版草稿，仍應取 01 發行版。
@@ -18,7 +18,7 @@ StepDraft PDM  ｜  Windows 與 macOS 操作指南
 • 核對終端機列出的主機，再於本機終端機輸入 PDM 使用者帳號與密碼。密碼輸入時不顯示。不要把密碼、登入憑證或含工作階段代碼的完整網址貼到聊天。PDM 伺服器可能記錄登入與下載稽核事件。
 • 若顯示沒有原檔權限，請確認 PDM 角色。viewer 只能掃描清單。engineer 和 admin 可依伺服器實際權限下載。若需變更密碼，先在 PDM 完成。登入過期請關閉服務重新登入。
 • 只在終端機保留登入中的本機程序。PDM 存取權杖只保留在程序記憶體，網頁取得的是另一個短期本機工作階段代碼。停止服務會丟棄本機連線資料，權杖本身的有效期由 PDM 控制。
-• 讀 DWG、輸出 DWG 需另裝 GNU LibreDWG。Windows 版請依「Windows快速開始.txt」設定 LIBREDWG_BIN。Mac 若已有 Homebrew，可執行 brew install libredwg，確認 dwg2dxf、dxf2dwg、dwgread 可用。DXF 讀取和輸出無須這些工具。
+• PDM 和一般出圖共用本機 LibreDWG。首次安裝會核對 SHA-256，之後可離線沿用。若公司限制下載，請依對應的快速開始指南設定核准的 LIBREDWG_BIN 或停用自動下載。DWG 工具無法使用時仍可分析 DXF 配對。只分析來源可信的圖檔。
 
 三、範圍與配對條件
 

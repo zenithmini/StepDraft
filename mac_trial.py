@@ -10,6 +10,7 @@ import time
 import webbrowser
 
 import app
+import libredwg_tools
 from cad_runtime import cad_python
 import pdm
 import references
@@ -57,6 +58,11 @@ def check_installation():
     reference = references.summarize(dxf, ".dxf")
     if (reference["unit"], reference["dimensions"], reference["layer_count"]) != ("mm", 8, 11):
         raise RuntimeError("範例 DXF 回讀檢查失敗。")
+    if libredwg_tools.locate("dwg2dxf"):
+        dwg = references.summarize(libredwg_tools.SAMPLE.read_bytes(), ".dwg")
+        if (dwg["unit"], dwg["dimensions"], dwg["layer_count"], dwg["dim_text_height"]) != ("mm", 8, 11, 3.5):
+            raise RuntimeError("範例 DWG 匯入檢查失敗。")
+        print("DWG 匯入通過  ·  11 個圖層  ·  8 個尺寸  ·  DIMTXT 3.5")
     with tempfile.TemporaryDirectory(prefix="stepdraft-pdm-check-") as temp:
         portal = pdm.Portal(directory=Path(temp))
         rows = portal.run("scan", {"q": SAMPLE.stem})["rows"]
@@ -139,6 +145,10 @@ def _train_worker():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] in (["draw"], ["pdm"], ["connect"], ["--check"]):
+        ready = libredwg_tools.prepare()
+        if not ready and sys.argv[1:] == ["--check"] and sys.platform in ("win32", "darwin"):
+            sys.exit("DWG 安裝檢查失敗。一般啟動仍可使用 STEP、DXF 和 PDF。")
     if sys.argv[1:] == ["--check"]:
         check_installation()
     elif sys.argv[1:] == ["draw"]:

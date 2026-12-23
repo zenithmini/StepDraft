@@ -16,7 +16,15 @@ StepDraft PDM  ｜  Mac 本機試用
 
 4. 程式會重新讀取 examples/MP-120.step，核對 120 × 80 × 16 mm 和 7 個孔位，再開啟本機網頁。若未自動開啟，請複製終端機顯示的 http://127.0.0.1 開頭完整網址。網址含本機工作階段代碼，請勿分享或截圖。服務只接受這台電腦的連線，連接埠每次可能不同。
 
-5. 打開「圖層」切換輪廓、中心線、尺寸和孔註。下載 DXF 並在 CAD 軟體核對，再試自己的單一封閉實體 STEP（40 MiB 以內）。建議先挑已有人工加工圖的簡單板件，比對孔位、加工基準、漏標和重複標註。原始 DWG 可作為人工比對依據。請先下載要保留的結果，再到終端機按 Control + C 停止服務。
+5. 打開「圖層」切換輪廓、中心線、尺寸和孔註。下載 DXF 並在 CAD 軟體核對，再試自己的單一封閉實體 STEP（40 MiB 以內）。建議先挑已有人工加工圖的簡單板件，比對孔位、加工基準、漏標和重複標註。請先下載要保留的結果，再到終端機按 Control + C 停止服務。
+
+直接匯入 DWG 加工圖
+
+• 待範例出圖完成，把 examples/MP-120/MP-120.dwg 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。應看到 11 個圖層、8 個原生尺寸、DIMTXT 3.5、單位 mm。
+• 實際使用時先載入 STEP，再匯入同版次的加工圖。每次一張，最多 40 MiB。只開啟可信圖檔。參考圖在本機分析，原檔不變，不需 AutoCAD 或 AI 帳號。
+• 首次啟動會檢查 dwg2dxf 並試讀 MP-120.dwg。若找不到可用工具，Apple Silicon 搭配 macOS 15 以上會從 ghcr.io 下載 Homebrew 的 LibreDWG 0.15 預編譯套件，無須先裝 Homebrew。較早的 macOS 或 Intel Mac 會從 ftp.gnu.org 下載 0.15 原始碼並編譯。若缺 Apple 命令列工具，先在終端機執行 xcode-select --install，完成後重啟 StepDraft。
+• 下載後會核對 SHA-256，安裝到專案內的 .venv/libredwg，之後可離線沿用，不改系統 PATH。若下載或驗證失敗，可先匯入 DXF 及輸出 DXF、PDF，排除問題後重啟。部分 DWG 無法辨識時請另存 DXF。
+• 公司可用 STEPDRAFT_DWG_AUTO=0 停用 LibreDWG 自動下載。若設定 LIBREDWG_BIN，請填核准工具所在資料夾的絕對路徑。程式只使用該目錄，取消設定可恢復自動偵測。
 
 使用公司 GPT、Grok 或 OpenBot
 
@@ -36,11 +44,11 @@ StepDraft PDM  ｜  Mac 本機試用
 
 • 外形分類器只協助辨識外形和選向。幾何尺寸由 CAD 程式計算。組立件請先拆成單件。參考圖由工程人員配對，尚無法從圖檔自動推導所有加工標註。
 • 依 JIS B 0001:2019 常用規則製作草稿，定義 11 個圖層。未審核所有 JIS 條款。發圖前需工程人員複核及補足公差、配合、表面要求、材料、螺紋與加工基準。詳見 README.md。
-• 預設可下載 DXF、PDF 及 ZIP。examples 中隨附的 DWG 僅供比對。要產生新的 DWG，須另裝含 dxf2dwg、dwgread、dwg2dxf 的 GNU LibreDWG。已使用 Homebrew 時可試 brew install libredwg，再重新啟動。只有轉換且回讀檢查通過才會顯示 DWG 下載。
+• 預設可下載 DXF、PDF 及 ZIP。DWG 輸出需要 dxf2dwg、dwgread 和 dwg2dxf，只有轉換且回讀檢查通過才會顯示 DWG 下載。
 
 驗證與疑難排解
 
-• 在解壓縮目錄執行 /bin/bash mac_setup.sh --check 可檢查啟動版本、範例出圖、DXF 回讀與 PDM 離線配對。
+• 在解壓縮目錄執行 /bin/bash mac_setup.sh --check 可檢查啟動版本、LibreDWG、範例出圖、DXF 回讀與 PDM 離線配對。
 
 • 若顯示 SSL 憑證錯誤且使用 python.org 安裝包，可先執行「應用程式」中 對應 Python 版本的資料夾的 Install Certificates.command，再啟動。
 • 若顯示 No matching distribution，請檢查 macOS、晶片架構和終端機顯示的主程式及 CAD 版本，並確認公司網路可下載所需套件。若公司限制下載額外的 Python，可請資訊人員預先安裝 3.14（Intel Mac 為 3.13）並設定核准的 pip 套件來源。

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-15]
+        os: [windows-latest, ubuntu-24.04, macos-15, macos-15-intel]
         python: ["3.15"]
         include:
           - os: ubuntu-24.04
@@ -41,7 +41,7 @@ jobs:
           check-latest: true
 
       - name: Test the app and PDM client without CAD packages
-        run: python -m unittest tests.test_bootstrap tests.test_trial_launcher tests.test_cad_runtime tests.test_pdm tests.test_pdm_client tests.test_cli_review tests.test_cli_platform tests.test_accounts tests.test_openbot_mcp -v
+        run: python -m unittest tests.test_bootstrap tests.test_libredwg_install tests.test_trial_launcher tests.test_cad_runtime tests.test_pdm tests.test_pdm_client tests.test_cli_review tests.test_cli_platform tests.test_accounts tests.test_openbot_mcp -v
 
       - name: Install and convert the demo STEP using the Windows launcher
         if: runner.os == 'Windows'
@@ -59,3 +59,9 @@ jobs:
       - name: Run macOS and Linux tests in the CAD environment
         if: runner.os != 'Windows'
         run: .venv/bin/python -m unittest discover -s tests -v
+
+      - name: Verify installed DWG tools without downloads
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        env:
+          STEPDRAFT_DWG_AUTO: '0'
+        run: python -c "import libredwg_tools as dwg; assert dwg.installer.cached(); assert dwg.prepare()"

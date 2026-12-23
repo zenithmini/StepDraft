@@ -1,3 +1,13 @@
+#pick-reference{grid-column:1/-1;margin-top:14px;width:100%;font-size:13px;border:1px dashed #86b5b1;color:var(--teal);padding-block:10px}
+#pick-reference:enabled:hover{background:var(--wash)}
+#pick-reference:disabled{opacity:.55}
+#file-notice{grid-column:1/-1;color:#a83626;font-size:13px;margin-top:8px}
+#file-notice:empty{display:none}
+#overlay{padding:18px;text-align:center}
+#studio.ref-drag::after{content:"放開以匯入 DWG / DXF 參考圖";display:grid;place-items:center;position:absolute;inset:8px;border:2px dashed var(--teal);border-radius:10px;pointer-events:none;background:#f4fcfcf5;color:var(--teal);font-weight:600;font-size:16px}
+@media(max-width:535px){
+  #pick-reference,#file-notice{margin-top:0}
+}
 #teach{background:var(--wash);color:#00645e;padding-inline:13px}
 #teach:hover:enabled{background:#d8efeb}
 #studio{padding:0;width:min(600px,95vw);max-height:92vh;max-height:92dvh}
