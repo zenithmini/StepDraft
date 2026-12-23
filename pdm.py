@@ -164,7 +164,8 @@ class Portal:
 
     def info(self):
         projects = self.client.projects()
-        return dict(demo=self.demo, can_download=self.client.me()["role"] in ("admin","engineer"),
+        return dict(demo=self.demo, temporary=self.demo and Path(self.directory).resolve() == learning.data_root(),
+                    can_download=self.client.me()["role"] in ("admin","engineer"),
                     projects=[dict(id=ident(p["id"]), code=short(p.get("code")), name=short(p.get("name")))
                               for p in projects])
 
@@ -325,7 +326,11 @@ def store(pair, data, directory, source):
             if (not isinstance(role, str) or role not in ALIASES or role in accepted["layers"]
                     or index not in {str(i) for i in range(len(candidates))}):
                 raise ValueError("每種用途只能對應一個圖層，請核對重複的項目。")
-            accepted["layers"][role] = candidates[int(index)]
+            candidate = candidates[int(index)]
+            reserved = candidate["name"].upper()
+            if reserved in ALIASES and reserved != role:
+                raise ValueError("圖層名稱與另一個預設圖層重複，請改選原用途或略過。")
+            accepted["layers"][role] = candidate
         if "DIM" in accepted["layers"]:
             accepted["layers"]["DIM"] = dict(accepted["layers"]["DIM"], aci=aci)
         db.execute("INSERT INTO conventions VALUES(?,?,?)", (row.lastrowid, source,

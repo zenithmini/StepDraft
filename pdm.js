@@ -108,6 +108,7 @@
   let working=false, stop=false, changed=false, info, active, rows=[], page=0;
   const selected = new Set();
   let local=false, files=[], remote;
+  const scans=new Map();
   async function send(action,data={},binary=null){
     const route=action==='standards'?action:(local?'folder/':'pdm/')+action;
     const query=binary?'?id='+encodeURIComponent(data.id):'';
@@ -397,25 +398,36 @@
     });
   };
   function switchSource(folder){
-    viewProfiles(false);
-    if(local===folder)return;
+    if(local===folder){viewProfiles(false);return;}
+    scans.set(local,{rows,active,page,selected:[...selected],ready:el('ready').checked,
+                     visible:!el('results').hidden});
     local=folder;viewProfiles(false);
     el('folder').hidden=!local;
     el('export').hidden=local;
     el('filter').hidden=el('help').hidden=local;
-    el('placeholder').hidden=local;el('example').hidden=!local;
-    el('results').hidden=true;rows=[];active=null;selected.clear();page=0;
-    el('ready').checked=false;files=[];put('root','');
+    const scan=scans.get(local);
+    el('placeholder').hidden=local||!!scan?.visible;el('example').hidden=!local||!!scan?.visible;
+    el('results').hidden=!scan?.visible;
+    rows=scan?.rows||[];active=scan?.active;page=scan?.page||0;
+    selected.clear();
+    for(const row of scan?.selected||[])selected.add(row);
+    el('ready').checked=!!scan?.ready;
     if(local){
-      remote=info;info={can_download:true,demo:false};
-      put('mode','本機檔案');
+      remote=info;info={can_download:true,demo:!!remote?.temporary};
+      put('mode',info.demo?'示範暫存 · 結束後清除':'本機檔案');
       report('每檔上限 40 MiB。只讀取選取的配對，先分析再逐筆核准。');
     }else{
       info=remote;
       if(!info)return getInfo();
       put('mode',info.demo?'離線示範':'CP-PDM · 唯讀');
     }
+    if(scan?.visible){showList();showDetail();}
   }
+  window.addEventListener('stepdraft-removed',()=>{
+    scans.clear();rows=[];active=null;page=0;selected.clear();files=[];
+    el('ready').checked=false;el('input').value='';put('root','');
+    el('results').hidden=true;el('placeholder').hidden=local;el('example').hidden=!local;
+  });
   el('source').onclick=()=>switchSource(false);
   el('local').onclick=()=>switchSource(true);
   el('pick').onclick=()=>{el('input').value='';el('input').click();};

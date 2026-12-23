@@ -90,6 +90,7 @@ const teaching = (() => {
         if(!confirm('移除這筆核准紀錄並重新計算樣式？'))return;
         job('更新本機紀錄中…',async()=>{
           showRecords(await post('remove',{family:drawing.family,id:record.id}));
+          window.dispatchEvent(new Event('stepdraft-removed'));
           changed=true;resetStyle();buildPrompt();announce('已移除。關閉面板後會重新出圖。');
         });
       };

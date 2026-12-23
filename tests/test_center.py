@@ -135,6 +135,14 @@ class Center(unittest.TestCase):
         self.assertEqual(meta["dwg_verified"], dwg.available())
         self.assertEqual(meta["layers"]["DIM"]["aci"], 6)
 
+    def test_layer_names_cannot_replace_another_default_or_each_other(self):
+        rules = {"layers": {"DIM": {"name": "Profile"}, "CENTER": {"name": "Foo"},
+                            "TEXT": {"name": "foo"}}}
+        result = standards.consensus([json.dumps(rules)])
+        self.assertFalse(result["layers"])
+        self.assertFalse(result["support"])
+        self.assertEqual(set(result["conflicts"]), set(rules["layers"]))
+
     def test_competing_rules(self):
         a, b = [json.dumps({"dimensions": {"dimdec": n}}) for n in (2, 3)]
         self.assertEqual(standards.consensus([a, b])["conflicts"], ["dimdec"])

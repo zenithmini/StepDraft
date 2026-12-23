@@ -124,7 +124,9 @@ def consensus(rows):
         result["support"][key] = [counts[winner], counts.total()]
     names = Counter(v["name"].casefold() for v in result["layers"].values())
     for role, v in list(result["layers"].items()):
-        if names[v["name"].casefold()] > 1:
+        reserved = v["name"].upper()
+        if names[v["name"].casefold()] > 1 or (reserved in ALIASES and reserved != role):
             del result["layers"][role]
+            del result["support"][role]
             result["conflicts"].append(role)
     return result
