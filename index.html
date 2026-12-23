@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" translate="no" spellcheck="false">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -228,6 +228,23 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   .layer-row {gap:6px}
 }
 
+.frame-row {display:flex;gap:6px;align-items:center}
+#frame-menu {width:100%;min-width:0;flex:1;background:#fff;color:var(--ink);font:inherit;font-size:13px;border:1px solid #b4c8ca;border-radius:7px;padding:7px;text-overflow:ellipsis}
+#frame-select {margin:15px 0 8px}
+#frame-add,#frame-clear {font-size:12px;color:var(--teal);padding:4px 6px}
+#frame-add {border:1px solid #b5d9d4;padding:8px 9px}
+#frame-help {margin:6px 0 0;color:var(--sub);font-size:12px;line-height:1.6}
+#frame-clear {margin:-4px 0}
+#frame-add:disabled,#frame-clear:disabled {color:var(--sub);opacity:.6}
+@media(max-width:800px){
+  #frame-select,.frame-row,#frame-help {grid-column:1/-1}
+  #frame-select {display:flex;margin:5px 0 0}
+  #frame-help {margin:0}
+}
+@media(max-width:535px){
+  #frame-select {margin:0}
+}
+#frame-example {color:var(--teal);font-size:12px;padding:0;text-decoration:underline;text-underline-offset:3px}
 </style>
 <link rel="stylesheet" href="/teach.css">
 <link rel="stylesheet" href="/pdm.css">
@@ -264,7 +281,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
       <path fill="#0c434d" d="m1 12.8 15.7 8.3v16L1 28.6v-5.2l10.8 5.7v-5.4L1 18Z"/>
       <path fill="#006861" d="M19.3 21.1 35 12.8v15.8l-15.7 8.5Zm4.9 2.5v5.5l5.9-3.1v-5.5Z" fill-rule="evenodd"/>
     </svg>
-    <h1>StepDraft</h1><span class="subtitle">STEP 轉 2D 加工圖</span>
+    <h1>StepDraft</h1><span class="subtitle">本機出圖 · 混合式 AI</span>
   </div>
   <div class="actions">
     <button id="sample" hidden><svg aria-hidden="true"><use href="#i-sample"/></svg>載入範例</button>
@@ -294,6 +311,19 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
         <label><input type="radio" class="visually-hidden" name="orientation" value="auto" checked><span><svg aria-hidden="true"><use href="#i-auto"/></svg>自動選向</span></label>
         <label><input type="radio" class="visually-hidden" name="orientation" value="original"><span><svg aria-hidden="true"><use href="#i-axes"/></svg>原始軸向</span></label>
       </div>
+      <div class="segment-label" id="frame-select">
+        <label for="frame-menu">圖框與標題欄</label>
+        <button id="frame-clear" hidden>清除自訂清單</button>
+      </div>
+      <div class="frame-row">
+        <select id="frame-menu" aria-describedby="frame-help" autocomplete="off">
+          <option value="standard">A3 橫式 · 內建</option>
+          <option value="none">無圖框 · 保留孔表</option>
+        </select>
+        <input id="frame-files" type="file" accept=".dwg,.dxf" multiple hidden>
+        <button id="frame-add" title="可多選本機空白圖框">＋ 加入圖框</button>
+      </div>
+      <p id="frame-help">空白 DWG / DXF，限 A3 橫式。僅本分頁使用，不加入學習庫。 <button id="frame-example">下載空白 DXF 範本</button></p>
       <button id="pick-reference" disabled aria-haspopup="dialog" aria-controls="studio">
         <svg aria-hidden="true"><use href="#i-upload"/></svg>選擇或拖曳 DWG / DXF 參考圖
       </button>
@@ -393,14 +423,19 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="dialog-head"><h2 id="guide-title">操作說明</h2><button id="close" aria-label="關閉說明"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <dl>
+    <dt>混合式 AI</dt><dd>STEP 幾何、2D 尺寸對應、標註取捨與圖框都在本機處理。雲端 AI 只回答您選好並逐次確認的通用問題。登入、登出和檢查帳號不會送出製圖資料。連線測試另行確認後只送出「請只回覆 OK。」。</dd>
+    <dt>保護公司資料</dt><dd>請將程式、圖檔、學習庫與下載目錄放在未同步到雲端的本機位置，停用會讀取網頁的外掛。從 CP-PDM 下載的資料只供本機比對與出圖。學習庫和匯出檔會包含公司資料，請依內規保管。</dd>
     <dt>匯入零件</dt><dd>選擇或拖入一個 STEP 或 STP 檔，限單一實體、40 MB 以內。組立件請先另存個別零件。</dd>
     <dt>選擇方向</dt><dd>「自動選向」會依模型特徵安排視圖。「原始軸向」保留 STEP 的 XYZ 方向。兩者都以出圖後 XYZ 最小值作為孔表原點。匯入後切換方向會重新出圖，範例維持預設方向。</dd>
     <dt>檢查圖面</dt><dd>用滾輪或雙指縮放，拖曳移動畫面。點選圖面後也能用 +、− 和方向鍵操作，按 0 顯示全圖，按 Esc 退出展開模式。</dd>
     <dt>讀取 JIS 標註</dt><dd>4×⌀9 表示四個直徑 9 mm 的孔。2×⌀6 ↧10 表示兩個直徑 6 mm、深 10 mm 的盲孔。⌴ 表示平底沉孔，括號中的值為參考尺寸。請核對孔表及模型。</dd>
     <dt>切換圖層</dt><dd>點「圖層」可逐層檢查線型、線寬和標註。「只看輪廓」僅顯示三視圖的外形線。「全部顯示」會復原預覽。下載的 CAD 檔保留所有圖層。</dd>
+    <dt>圖框與標題欄</dt><dd>可隨時切換內建 A3、無圖框或自訂空白圖框。按「加入圖框」可一次選取多份 DWG 或 DXF，第一份會先套用。清單只留在這個分頁，重新整理後清除。此處的圖框不會加入學習庫。請勿將完整加工圖當作圖框。</dd>
+    <dt>自訂格式</dt><dd>可先下載左側的空白範本。請用毫米、模型空間 1:1、橫式 A3，線框外徑為 400 × 277 或 420 × 297 mm。標題欄放在距紙張下緣 38 mm 內。允許線段、等寬為零的輕量多段線、圓、圓弧與水平單行文字。圖框會合併在 FRAME 對應圖層。獨立單行文字 {PART}、{SCALE}、{DATE}、{STATUS} 會依序換成簡化圖號、比例、日期與 REVIEW。圖號最多 26 個英數字及常用符號。請檢查字型、第三角法與內容。</dd>
     <dt>學習中心</dt><dd>選「指定資料夾」讀取同名 STEP 與 DWG 或 DXF，或選 CP-PDM。登入 CP-PDM 請在 Windows 執行 connect_pdm.bat，在 Mac 執行 connect_pdm.command。先掃描最新發行版，再選擇同專案、圖號、版次的配對。核准後，已確認的尺寸樣式才會計入本機同類出圖。一般啟動的 CP-PDM 為隔離示範，資料夾配對可正式使用。</dd>
+    <dt>驗證學習結果</dt><dd>在「學習中心」核准兩件含線性標註的同類零件後，到「已學規範 → 本機學習驗證」查看較早樣本能否預測最新一件的標註。用「自動選向」載入另一件同類 STEP，再檢查「線性尺寸決策」。</dd>
     <dt>AI 帳號</dt><dd>點右上角 ChatGPT 或 Grok，依指示安裝官方工具並登入公司帳號。可隨時重新檢查或登出。Grok 需要支援 grok whoami 的最新版 Grok Build CLI。</dd>
-    <dt>製圖學習</dt><dd>載入 STEP 零件或範例後，將一張 DWG 或 DXF 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。參考圖只供本機分析，不會替換目前零件。核對後可記住同類尺寸字高、圖層色號和複核筆記。「雲端複核」可選擇已登入的服務或手動複製摘要至公司核准的聊天視窗。請先核對摘要與公司資料政策。</dd>
+    <dt>製圖學習</dt><dd>載入 STEP 零件或範例後，將一張 DWG 或 DXF 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。參考圖只供本機分析，不會替換目前零件。核對後可記住同類尺寸字高、圖層色號和複核筆記。「雲端複核」僅使用獨立的通用製圖問題。請選題、預覽全文和接收服務，再確認這次送出。圖檔、圖框、尺寸、筆記與訓練資料留在本機。</dd>
     <dt>下載檔案</dt><dd>下載 DXF 後可在 CAD 軟體編修，也能用 PDF 檢視列印。通過 DWG 轉檔檢查時，畫面會提供 DWG 下載。ZIP 包含所有輸出檔案。</dd>
   </dl>
   <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg>零件類型旁的百分比為模型分類票數占比。僅列出能辨識的完整軸向圓柱孔。加工圖為初稿，請先確認孔位、尺寸、公差及製程需求。</p>
@@ -433,12 +468,12 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
       <label>複核筆記 <small>僅供參考，文字不會自動改圖</small>
         <textarea id="rule" maxlength="600" rows="3" placeholder="例如，板件以左下角為孔位基準，盲孔需核對有效深度。"></textarea>
       </label>
-      <div class="spread"><button class="outline" id="to-cloud">先請 AI 複核</button><button id="save-record" class="active-btn">核准並存到本機</button></div>
+      <div class="spread"><button class="outline" id="to-cloud">詢問通用製圖問題</button><button id="save-record" class="active-btn">核准並存到本機</button></div>
     </div>
     <div id="review" class="pane" hidden>
       <div class="spread"><label for="provider">選擇服務</label><button id="manage-ai" aria-haspopup="dialog" aria-controls="auth-dialog">管理 AI 帳號</button></div>
       <select id="provider">
-        <option value="manual">手動複製至公司聊天視窗</option>
+        <option value="manual">手動複製 · 不連線</option>
         <option value="codex">ChatGPT · Codex</option>
         <option value="grok">Grok · Grok Build</option>
         <option value="openbot">OpenBot · 指定代理</option>
@@ -446,12 +481,15 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
         <option value="xai">Grok API · 另計費</option>
       </select>
       <p id="provider-help"></p>
-      <div class="spread"><label for="prompt">確認送出內容</label><button id="reset-prompt">重建摘要</button></div>
-      <textarea id="prompt" spellcheck="false" rows="7" maxlength="5000"></textarea>
-      <label class="check"><input type="checkbox" id="include-notes">加入同類最近 3 筆核准筆記（會重建摘要）</label>
-      <p>預設摘要不含原始圖檔、圖號、公司圖層名稱、工件尺寸或座標。請先檢查文字，並遵守公司資料政策。服務可能保存對話或計入用量。</p>
-      <label class="check" id="consent-row" hidden><input type="checkbox" id="consent">我已確認摘要和接收服務，獲准傳送以上文字。</label>
-      <div class="spread"><button class="outline" id="copy-prompt">複製摘要</button><button id="send-review" class="active-btn" disabled>送出複核</button></div>
+      <div class="fields">
+        <label>通用製圖問題<select id="topic"></select></label>
+        <label>回答方式<select id="reply-format"></select></label>
+      </div>
+      <p class="local-note">公司圖檔、圖框與訓練資料留在本機。此處只使用預設的通用教材，不會讀取零件特徵、尺寸或複核筆記。</p>
+      <div class="spread"><label for="prompt">本次問題全文</label><button class="outline" id="reset-prompt">在本機預覽</button></div>
+      <textarea id="prompt" readonly spellcheck="false" rows="6" placeholder="請先選擇問題與回答方式，再按「在本機預覽」。"></textarea>
+      <label class="check" id="consent-row"><input type="checkbox" id="consent" disabled><span id="consent-label">我已核對全文，確認不含機密。</span></label>
+      <div class="spread"><small id="send-hint"></small><button class="active-btn" id="copy-prompt" disabled>複製問題</button><button id="send-review" class="active-btn" disabled>確認並送出一次</button></div>
       <div id="answer-box" hidden><h3 id="answer-label">複核建議</h3><div id="answer"></div>
         <button class="outline" id="use-answer">帶入筆記並編輯</button></div>
     </div>
@@ -714,30 +752,90 @@ function loading(file) {
   $('downloads').replaceChildren();
   $('state').hidden=false;
   $('spinner').hidden=false;
-  $('retry').hidden=$('problem').hidden=true;
+  $('retry').hidden=true;$('problem').setAttribute('hidden','');
   $('state-title').textContent=file ? '正在辨識零件並繪製視圖' : '正在載入範例';
   $('state-info').textContent='';
 }
 function problem(message, invalid) {
   $('spinner').hidden=true;
-  $('retry').hidden=$('problem').hidden=false;
+  $('retry').hidden=false;$('problem').removeAttribute('hidden');
   $('state-title').textContent=invalid ? '無法匯入檔案' : (current?'無法產生加工圖':'無法載入範例');
   $('state-info').textContent=message;
   $('retry').textContent=invalid?'選擇其他檔案':'重新嘗試';
   $('retry').onclick = invalid ? ()=>$('input').click() : ()=>convert(current);
 }
+const frameMenu=$('frame-menu'), frames=[];
+function frameControls(working) {
+  $('frame-example').disabled=frameMenu.disabled=$('frame-add').disabled=$('frame-clear').disabled=working;
+}
+$('frame-example').onclick=async()=>{
+  try {
+    const response=await fetch('/api/frame-example.dxf',{mode:'same-origin',redirect:'error'});
+    if(!response.ok)throw Error();
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(await response.blob());
+    link.download='A3-example.dxf';
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  }catch{
+    $('file-notice').textContent='無法建立範本，請等候出圖完成後重試。';
+  }
+};
+function chooseFrame(){
+  frameMenu.title=frameMenu.selectedOptions[0].text;
+  convert(current);
+}
+frameMenu.onchange=chooseFrame;
+$('frame-add').onclick=()=>$('frame-files').click();
+$('frame-files').onchange=event=>{
+  const selected=Array.from(event.target.files);
+  event.target.value='';
+  if(!selected.length)return;
+  if(selected.some(file=>!/[.](dwg|dxf)$/i.test(file.name)||!file.size||file.size>41943040)){
+    $('file-notice').textContent='請選 40 MiB 以內的非空 DWG 或 DXF 空白圖框。';
+    return;
+  }
+  const start=frames.length;
+  for(const frame of selected){
+    const id=frames.length;
+    frames.push(frame);
+    frameMenu.add(new Option((id+1)+' · '+frame.name,String(id)));
+  }
+  $('frame-clear').hidden=false;
+  frameMenu.value=String(start);
+  chooseFrame();
+};
+$('frame-clear').onclick=()=>{
+  const redraw=frameMenu.value!=='none' && frameMenu.value!=='standard';
+  frames.length=0;
+  frameMenu.options.length=2;
+  $('frame-clear').hidden=true;
+  if(redraw){frameMenu.value='standard';chooseFrame();}
+};
 async function convert(file) {
   request?.abort();
   const controller = new AbortController();
   request = controller;
   current=file;
   loading(file);
+  frameControls(false);
   if (file && !/\.(step|stp)$/i.test(file.name)) return problem('支援的副檔名為 .step 或 .stp。',true);
   if (file && (!file.size || file.size>40*1024*1024)) return problem('請選擇內容不為空、大小在 40 MB 以內的檔案。',true);
   const orientation = document.querySelector('input[name="orientation"]:checked').value;
-  const url = file ? '/api/convert?'+new URLSearchParams({name:file.name,orientation}) : '/api/sample';
+  let url = file ? '/api/convert?'+new URLSearchParams({name:file.name,orientation}) : '/api/sample';
+  const options={signal:controller.signal,mode:'same-origin',redirect:'error',method:file?'POST':'GET',body:file||undefined};
+  if(frameMenu.value!=='standard'){
+    const template=frames[frameMenu.value];
+    if(!template && frameMenu.value!=='none')return problem('請重新選擇圖框。');
+    const mode=template?template.name.slice(-3).toLowerCase():'none';
+    url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode});
+    options.method='POST';
+    options.headers={'X-StepDraft':'local','X-PDM-Session':window.pdmSession||''};
+    options.body=new Blob([file||'',template||'-'],{type:'application/octet-stream'});
+  }
+  frameControls(true);
   try {
-    const response = await fetch(url,{signal:controller.signal,method:file?'POST':'GET',body:file || undefined});
+    const response = await fetch(url,options);
     const data = await response.json();
     if (controller.signal.aborted) return;
     if (!response.ok || data.error) return problem(data.error || '服務無法完成此要求，請稍後重試。');
@@ -747,6 +845,8 @@ async function convert(file) {
     if (!controller.signal.aborted) display(data);
   } catch(error) {
     if (!controller.signal.aborted) problem(error instanceof TypeError ? '無法連線到轉圖服務，請確認服務仍在執行。' : '無法讀取轉圖結果，請重新嘗試。');
+  } finally {
+    if(!controller.signal.aborted)frameControls(false);
   }
 }
 $('pick').onclick = ()=>$('input').click();

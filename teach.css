@@ -63,3 +63,10 @@
   .brand>svg{display:none}
   header,.actions{gap:4px}
 }
+
+#review .local-note {color:#145d54;background:#eef9f6;border-left:3px solid #008877;border-radius:5px;padding:9px 12px}
+#review #prompt {background:#f6f9fa;line-height:1.65;font-size:13px}
+#review #consent-row {align-items:flex-start;line-height:1.6}
+#review #consent-row input {margin-top:3px}
+#review #send-hint {font-size:12px}
+#review .spread {flex-wrap:wrap}

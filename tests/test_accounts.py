@@ -225,13 +225,16 @@ class AccountFlow(unittest.TestCase):
     def test_recheck_before_sending_and_after_failure(self):
         self.states["grok"] = "signed_in"
         self.start()
-        data = dict(provider="grok", confirmed=True, prompt="text")
+        def confirm():
+            preview = self.review.preview(dict(provider="grok", topic="layout", format="example"))
+            return dict(provider="grok", confirmed=True, ticket=preview["ticket"])
+        data = confirm()
         self.assertEqual(self.review.ask(data), {"answer": "OK"})
         self.assertEqual(self.idle()["accounts"]["grok"]["state"], "verified")
         self.states["grok"] = "signed_out"
         with self.assertRaises(ValueError):
-            self.review.ask(data)
-        self.ask.assert_called_once_with("grok", "text")
+            self.review.ask(confirm())
+        self.ask.assert_called_once_with("grok", cloud.teaching_question("layout", "example"))
         self.assertEqual(self.idle()["methods"], [])
 
     def test_test_and_review_share_a_request_limit(self):
@@ -245,7 +248,8 @@ class AccountFlow(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.review.auth("logout", data)
         with self.assertRaises(ValueError):
-            self.review.ask(dict(provider="codex", confirmed=True, prompt="text"))
+            preview = self.review.preview(dict(provider="codex",topic="views",format="checklist"))
+            self.review.ask(dict(provider="codex", confirmed=True, ticket=preview["ticket"]))
         block.set()
         self.assertEqual(self.idle()["accounts"]["grok"]["state"], "verified")
 

@@ -163,3 +163,37 @@ class Correspondence(unittest.TestCase):
             self.assertNotIn("lower_mm", json.dumps(data))
             learning.update("remove", dict(id=labels[0][0], family="plate"))
             self.assertEqual(engineering.overview(tmp, "plate"), dict(parts=0, matched=0, omitted=0, specs=[]))
+
+
+class LearningCheck(unittest.TestCase):
+    def test_exclude_latest_and_count_only_decisive_predictions(self):
+        from dimensioning import check_latest
+        row = dict(kind="low",axis="X",view="top",use=True,vector=[0.1],side="bottom",gap=10)
+        old = [(12,row), (12,dict(row,axis="Y",use=False,side=None)),
+               (12,dict(row,kind="overall")), (11,dict(row,kind="high")),
+               (12,dict(row,kind="high",use=False,side=None))]
+        latest = [(19,dict(row,gap=12)), (19,dict(row,axis="Y")),
+                  (19,dict(row,kind="span",use=False,side=None)),
+                  (19,dict(row,kind="overall",side="top")), (19,dict(row,kind="high")),
+                  (19,dict(row,kind="radius",vector=[]))]
+        self.assertIsNone(check_latest(latest))
+        result=check_latest(latest+old)
+        self.assertEqual(result, dict(example=19, training=2, optional=4, decisions=2, agreed=1,
+                                      split=1, unknown=1, positions=4, sides=2, same_side=1,
+                                      gaps=1, gap_error=2))
+
+    def test_approved_pairs_from_different_parts_and_removal(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,STEPDRAFT_DATA=tmp):
+            portal=pdm.Portal(DemoClient(),tmp)
+            rows=portal.run("scan",{"q":""})["rows"]
+            for row in [r for r in rows if not r["reason"]]:
+                result=portal.run("analyze",row)
+                items=result["alignment"]["items"]
+                portal.run("approve",dict(id=row["id"],confirmed=True,height=3.5,aci=150,
+                    annotations=[dict(index=i,use=True) for i in range(len(items))]))
+            stats=engineering.overview(tmp,"plate")
+            self.assertEqual(stats["parts"],2)
+            self.assertEqual(stats["validation"]["training"],1)
+            self.assertGreater(stats["validation"]["sides"],0)
+            learning.update("remove",dict(id=stats["validation"]["example"],family="plate"))
+            self.assertIsNone(engineering.overview(tmp,"plate").get("validation"))

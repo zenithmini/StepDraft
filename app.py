@@ -34,6 +34,7 @@ def results(folder):
     info = next(folder.glob("*.json"))
     meta = json.loads(info.read_text(encoding="utf-8"))
     data = {k:meta[k] for k in ("name","size","hole_count","warnings","family","score")}
+    data["frame"] = meta.get("frame","standard")
     data["dimension_plan"] = meta.get("dimension_plan", [])
     data["layers"] = meta.get("layers", {})
     data["style"] = meta.get("dimension_style", learning.DEFAULT)
@@ -44,21 +45,56 @@ def results(folder):
     return data
 
 
-def process(payload, filename, orientation):
+def process(payload, filename, orientation, frame="standard", template=None):
     with tempfile.TemporaryDirectory(prefix="stepdraft-") as tmp:
         folder = Path(tmp)
         source = folder / "part.step"
         source.write_bytes(payload)
         (folder/"name.txt").write_text(filename,encoding="utf-8")
+        if frame in ("dwg", "dxf"):
+            path = folder / ("template." + frame)
+            path.write_bytes(template)
+            frame = str(path)
+        elif frame not in ("standard", "none"):
+            raise ValueError("無效的圖框選項。")
+        env = references._worker_env()
+        env["STEPDRAFT_DATA"] = str(learning.data_root())
+        for key in ("LIBREDWG_BIN", "_STEPDRAFT_DWG_FAILED", "MKL_NUM_THREADS"):
+            if key in os.environ:
+                env[key] = os.environ[key]
         result = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"convert.py"),"--job",
-                                 "--orientation",orientation,str(source)],
-                                cwd=folder,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                                 "--orientation",orientation,"--frame",frame,str(source)],
+                                cwd=folder,env=env,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         if result.returncode:
             details = folder/"error.txt"
             if details.is_file():
                 raise ValueError(details.read_text(encoding="utf-8")[:240])
             raise ValueError("模型處理失敗。請確認為單一有效實體，或簡化複雜曲面後再試。")
         return results(folder/"result")
+
+
+def framed_drawing(query, payload):
+    # The browser supplies bytes, never a path to open on the host.
+    args = parse_qs(query)
+    mode = args.get("mode", [""])[0]
+    size = args.get("size", [""])[0]
+    orientation = args.get("orientation", ["auto"])[0]
+    if (mode not in ("none", "dwg", "dxf") or orientation not in ("auto", "original")
+            or not size.isdecimal() or len(size) > 9 or int(size) > MAX_BYTES):
+        raise ValueError("請檢查圖框選項與零件大小。")
+    size = int(size)
+    part, template = payload[:size], payload[size:]
+    if not 0 < len(template) <= MAX_BYTES or (mode == "none" and template != b"-"):
+        raise ValueError("圖框檔案大小或格式不符。")
+    if size:
+        name = args.get("name", [""])[0].replace(chr(92), "/").split("/")[-1]
+        if (len(name)>255 or Path(name).suffix.lower() not in (".step", ".stp")
+                or b"ISO-10303-21" not in part[:4096].upper()):
+            raise ValueError("請選擇有效的 STEP 檔。")
+    else:
+        source = ROOT / "examples" / "MP-120.step"
+        name, part, orientation = source.name, source.read_bytes(), "auto"
+    return process(part, name, orientation, mode, template)
 
 
 class Service(BaseHTTPRequestHandler):
@@ -73,7 +109,7 @@ class Service(BaseHTTPRequestHandler):
             self.send_header("Content-Type",mime)
             self.send_header("Content-Length",str(len(body)))
             self.send_header("Cache-Control","no-store")
-            self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Referrer-Policy","no-referrer")
             self.end_headers()
@@ -95,6 +131,20 @@ class Service(BaseHTTPRequestHandler):
         if route in ("/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
+        if route == "/api/frame-example.dxf":
+            if not CAPACITY.acquire(blocking=False):
+                return self.respond({"error":"正在出圖，請稍後重試。"},503)
+            try:
+                worker = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"make_frame.py")],
+                    env=references._worker_env(), timeout=45, check=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                if b"SECTION" not in worker.stdout or not worker.stdout.rstrip().endswith(b"EOF"):
+                    raise ValueError
+                return self.respond(worker.stdout, mime=TYPES["dxf"])
+            except (subprocess.SubprocessError, ValueError, OSError):
+                return self.respond({"error":"無法建立空白圖框，請檢查本機 CAD 安裝。"},500)
+            finally:
+                CAPACITY.release()
         if route=="/api/sample":
             if getattr(self.server, "sample", False) is None:
                 if not CAPACITY.acquire(blocking=False):
@@ -125,12 +175,16 @@ class Service(BaseHTTPRequestHandler):
                 self.headers.get("X-PDM-Session", "").encode(), portal.session.encode()):
             return self.respond({"error":"此分頁未連接本機工作階段，請使用終端機顯示的完整網址。"},403)
         action = url.path.removeprefix("/ai/")
-        if action.startswith("auth/"):
+        if action in ("review", "review/preview") or action.startswith("auth/"):
             if not portal or not portal.session:
                 return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
             if url.query or self.headers.get_content_type() != "application/json":
                 return self.respond({"error":"無效的帳號操作。"},400)
+        if action == "frame" and (not portal or not portal.session):
+            return self.respond({"error":"請使用本機啟動網址。"},403)
         limit = MAX_BYTES if action == "reference" else 32_768
+        if action == "frame":
+            limit = 2 * MAX_BYTES
         if action in ("pdm/approve", "folder/approve"):
             # A review can include hundreds of dimension and datum decisions.
             limit = 256 * 1024
@@ -149,6 +203,15 @@ class Service(BaseHTTPRequestHandler):
             payload = self.rfile.read(int(length))
             if len(payload)!=int(length):
                 return self.respond({"error":"未讀到完整資料。"},400)
+            if action == "frame":
+                if not CAPACITY.acquire(blocking=False):
+                    return self.respond({"error":"正在出圖，請稍後重試。"},503)
+                try:
+                    return self.respond(framed_drawing(url.query, payload))
+                except subprocess.TimeoutExpired:
+                    return self.respond({"error":"處理逾時，請簡化零件或圖框。"},408)
+                finally:
+                    CAPACITY.release()
             if action == "reference":
                 ext = parse_qs(url.query).get("ext",[""])[0]
                 if not CAPACITY.acquire(blocking=False):
@@ -189,9 +252,13 @@ class Service(BaseHTTPRequestHandler):
                 result = learning.update(action, data)
                 if action != "list":
                     self.server.sample = None
+                import cloud
+                result["catalog"] = cloud.catalog()
                 result["connection"] = self.server.review.status()
                 result["dwg_issue"] = libredwg_tools.issue
                 return self.respond(result)
+            if action == "review/preview":
+                return self.respond(self.server.review.preview(data))
             if action == "review":
                 return self.respond(self.server.review.ask(data))
             return self.respond({"error":"找不到此項功能。"},404)

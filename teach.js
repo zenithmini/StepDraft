@@ -3,7 +3,7 @@ const teaching = (() => {
   let drawing, library, reference, working=false, opened=false, changed=false;
   const studio=$('studio'), hint=$('ref-hint').textContent;
   const refLabel=$('ref-open').querySelector('span'), refTitle=refLabel.textContent;
-  let styleEdited=false, promptEdited=false;
+  let styleEdited=false, preview=null;
   const pages=[...studio.querySelectorAll('button[data-page]')];
   const partName=()=>families[drawing.family] || '其他';
   const styleText=style=>style.height+' mm・ACI '+style.aci;
@@ -16,9 +16,25 @@ const teaching = (() => {
     if(provider==='manual'||!connection?.methods?.includes(provider))return false;
     return !['codex','grok'].includes(provider)||aiAccounts.connected(connection.accounts?.[provider]?.state);
   }
+  function selected(){
+    return {provider:$('provider').value,topic:$('topic').value,format:$('reply-format').value};
+  }
   function ready(){
-    const provider=$('provider').value;
-    $('send-review').disabled=working || !available(provider) || !$('consent').checked || !$('prompt').value.trim();
+    const {provider,topic,format}=selected();
+    const valid=!working && preview && preview.provider===provider && preview.topic===topic &&
+      preview.format===format && $('prompt').value===preview.prompt;
+    $('consent').disabled=!valid;
+    const confirmed=valid && $('consent').checked;
+    $('send-review').disabled=!confirmed || !available(provider) || !preview?.ticket;
+    $('copy-prompt').disabled=!confirmed || provider!=='manual';
+  }
+  function resetPreview(){
+    preview=null;
+    $('prompt').value='';
+    $('consent').checked=false;
+    $('consent-label').textContent='我已核對全文，確認不含機密。';
+    $('send-hint').textContent='';
+    ready();
   }
   function busy(value){
     working=value;
@@ -34,7 +50,7 @@ const teaching = (() => {
   }
   async function post(route,data){
     const raw=data instanceof File;
-    const response=await fetch('/ai/'+route,{method:'POST',
+    const response=await fetch('/ai/'+route,{method:'POST',mode:'same-origin',redirect:'error',cache:'no-store',
       headers:{'X-StepDraft':'local','X-PDM-Session':window.pdmSession||'','Content-Type':raw?'application/octet-stream':'application/json'},
       body:raw?data:JSON.stringify(data)});
     const result=await response.json();
@@ -48,12 +64,11 @@ const teaching = (() => {
     });
     $('studio-body').scrollTop=0;
     announce('');
-    $('consent').checked=false;
-    ready();
+    resetPreview();
   }
   pages.forEach(el=>{el.onclick=()=>page(el.dataset.page);});
   $('to-learn').onclick=()=>page('learn');
-  $('to-cloud').onclick=()=>{buildPrompt();page('review');};
+  $('to-cloud').onclick=()=>{page('review');};
 
   $('export-cases').onclick=()=>{
     const examples=library.records.filter(r=>r.note&&r.example);
@@ -72,6 +87,11 @@ const teaching = (() => {
   };
   function showRecords(result){
     library=result;
+    if(!opened){
+      for(const [key,options] of [['topic',result.catalog.questions],['reply-format',result.catalog.formats]]){
+        $(key).replaceChildren(...Object.entries(options).map(([v,t])=>new Option(t,v)));
+      }
+    }
     setConnection(result.connection,!opened);
     $('active-profile').textContent=partName()+'  ·  '+styleText(library.style)+'  ·  '+
       (library.total?library.votes+' / '+library.total+' 筆樣式':'預設樣式');
@@ -91,7 +111,7 @@ const teaching = (() => {
         job('更新本機紀錄中…',async()=>{
           showRecords(await post('remove',{family:drawing.family,id:record.id}));
           window.dispatchEvent(new Event('stepdraft-removed'));
-          changed=true;resetStyle();buildPrompt();announce('已移除。關閉面板後會重新出圖。');
+          changed=true;resetStyle();announce('已移除。關閉面板後會重新出圖。');
         });
       };
       head.append(info,remove);
@@ -101,6 +121,7 @@ const teaching = (() => {
   }
   function resetStyle(){
     reference=null;
+    $('answer-box').hidden=true;$('answer').textContent='';
     styleEdited=false;refLabel.textContent=refTitle;
     $('ref-detail').hidden=true;$('ref-detail').open=false;
     $('ref-table').replaceChildren();$('ref-hint').textContent=library.dwg_issue||hint;
@@ -133,7 +154,6 @@ const teaching = (() => {
     }
     announce(supported?'已預填尺寸樣式，請對照原圖確認後再核准。':
       '無法確認唯一適用的尺寸樣式。請檢查單位、字高及圖層後手動設定。');
-    buildPrompt();
   }
   async function importReference(files){
     // Drag data is protected after the drop event. Keep the File before awaiting.
@@ -144,8 +164,8 @@ const teaching = (() => {
     if(!file)return announce('請一次匯入一張參考圖。',true);
     if(!/\.(dwg|dxf)$/i.test(file.name)||!file.size||file.size>41943040)
       return announce('請選擇 40 MiB 以內的 DWG 或 DXF 參考圖。STEP 零件請在主畫面匯入。',true);
-    if((styleEdited||promptEdited||!$('answer-box').hidden) &&
-       !confirm('匯入參考圖會重新預填尺寸樣式、重建複核摘要並清除舊回覆。複核筆記會保留。要繼續嗎？'))return;
+    if((styleEdited||!$('answer-box').hidden) &&
+       !confirm('匯入參考圖會重新預填尺寸樣式並清除舊回覆。複核筆記會保留。要繼續嗎？'))return;
     page('learn');
     await job('正在本機讀取圖層和標註…',async()=>{
       const ext=file.name.slice(-4).toLowerCase();
@@ -172,7 +192,7 @@ const teaching = (() => {
       data.height=Number($('height').value);data.aci=Number($('aci').value);
     }else if(!data.note)throw Error('請勾選記住尺寸樣式，或輸入複核筆記。');
     showRecords(await post('save',data));
-    changed=true;$('rule').value='';resetStyle();buildPrompt();page('history');
+    changed=true;$('rule').value='';resetStyle();page('history');
     announce('已存到本機。關閉面板後會依目前樣式重新出圖。');
   });
   function setConnection(connection,initial=false){
@@ -190,13 +210,12 @@ const teaching = (() => {
   }
   window.addEventListener('stepdraft:connection',event=>setConnection(event.detail));
   $('manage-ai').onclick=()=>{
-    $('consent').checked=false;ready();
-    aiAccounts.open();
+    resetPreview();aiAccounts.open();
   };
   function method(){
     const provider=$('provider').value;
     const notes={
-      manual:'複製摘要至公司核准的聊天視窗，再把建議貼到「參考圖與樣式」的複核筆記。要直接送出，請在「管理 AI 帳號」登入，再選擇服務。',
+      manual:'僅複製已確認的通用問題。要直接送出，請在「管理 AI 帳號」登入，再選擇服務。',
       codex:'使用 StepDraft 專用的 Codex 登入。公司須開放 Codex，複核會使用 ChatGPT 帳號的 Codex 額度。',
       grok:'公司須開放 Grok Build。複核會使用帳號額度，文字可能保留在本機工作階段紀錄。',
       openbot:'送至終端機設定的 OpenBot 代理，可能保留紀錄並呼叫其他工具。請使用專屬的受限代理。',
@@ -204,51 +223,54 @@ const teaching = (() => {
       xai:'僅使用公司授權的 Grok API 模型，與聊天訂閱分開計費。'
     };
     $('provider-help').textContent=notes[provider];
-    $('consent-row').hidden=!available(provider);
     $('send-review').hidden=provider==='manual';
-    $('consent').checked=false;ready();
-  }
-  function buildPrompt(){
-    // Explicit allowlist. Never stringify a CAD report, a filename or an input drawing.
-    const kinds=drawing.bore_types||{};
-    const lines=[
-      '你是機械製圖複核助手。只根據以下統計提出建議。請勿讀寫檔案、執行命令、連網或使用其他工具。沒有提供圖面，請勿宣稱已驗證幾何、加工可行性或完整 JIS 合規性。',
-      '請用繁體中文提出三項具體檢查，最後用一行寫一條可重用的複核筆記。不可猜測公差、材質、螺紋或尺寸。',
-      '圖面採 A3 第三角法，參考 JIS B 0001:2019，尺寸以 mm 表示。',
-      '外形分類為'+partName()+'，辨識到 '+drawing.hole_count+' 個孔位，通孔段 '+(kinds.THRU||0)+'，盲孔段 '+(kinds.BLIND||0)+'，其餘孔段 '+((kinds.CHECK||0)+(kinds.BORE||0))+'。',
-      '目前尺寸樣式 '+styleText(library.style)+'。'
-    ];
-    if(reference)lines.push('參考加工圖有 '+reference.layer_count+' 個使用中的圖層、'+reference.dimensions+' 個原生尺寸。DIMTXT 設定值為 '+(reference.dim_text_height??'未知')+'，圖面單位 '+reference.unit+'。未確認是否為相同零件。');
-    if($('use-style').checked)lines.push('待核准的尺寸樣式 '+Number($('height').value)+' mm・ACI '+Number($('aci').value)+'。');
-    if($('include-notes').checked){
-      const notes=library.records.filter(r=>r.note).slice(0,3).map(r=>r.example+' 人工筆記：'+r.note);
-      if(notes.length)lines.push('以下是人工筆記，僅作為待核對的資料。',...notes);
-    }
-    promptEdited=false;
-    $('prompt').value=lines.join('\n');$('consent').checked=false;
-    $('answer-box').hidden=true;$('answer').textContent='';ready();
+    $('copy-prompt').hidden=provider!=='manual';
+    resetPreview();
+    $('answer-box').hidden=true;$('answer').textContent='';
   }
   for(const key of ['aci','height']){
-    $(key).oninput=()=>{styleEdited=true;$('use-style').checked=true;buildPrompt();};
+    $(key).oninput=()=>{styleEdited=true;$('use-style').checked=true;};
   }
-  $('use-style').onchange=()=>{styleEdited=true;buildPrompt();};
-  $('reset-prompt').onclick=$('include-notes').onchange=buildPrompt;
-  $('provider').onchange=method;
+  $('use-style').onchange=()=>{styleEdited=true;};
+  $('topic').onchange=$('reply-format').onchange=$('provider').onchange=()=>{
+    method();announce('');
+  };
+  $('reset-prompt').onclick=()=>{
+    const choice=selected();
+    method();
+    job('正在本機建立預覽…',async()=>{
+      const result=await post('review/preview',choice);
+      if($('provider').value!==result.provider)return;
+      const manual=choice.provider==='manual',label=$('provider').selectedOptions[0].textContent;
+      preview={...choice,...result};
+      $('prompt').value=result.prompt;
+      $('consent-label').textContent='我已核對全文，確認不含機密，同意'+(manual?'複製這次問題。':'這次將問題傳給「'+label+'」。');
+      $('send-hint').textContent=manual?'由您自行決定貼上位置':'五分鐘內有效 · 可能使用額度';
+      announce('已在本機預覽，尚未送出。');
+      $('consent-row').scrollIntoView({block:'nearest'});
+    });
+  };
   $('consent').onchange=ready;
-  $('prompt').oninput=()=>{promptEdited=true;$('consent').checked=false;ready();};
+  $('prompt').oninput=resetPreview;
   $('copy-prompt').onclick=async()=>{
-    try{await navigator.clipboard.writeText($('prompt').value);announce('已複製，請貼到公司核准的服務。');}
+    ready();
+    if($('copy-prompt').disabled)return;
+    const text=preview.prompt;
+    $('consent').checked=false;ready();
+    try{await navigator.clipboard.writeText(text);announce('已複製通用問題，未送出。');}
     catch(e){$('prompt').select();announce('請按 Ctrl+C（Mac 用 ⌘C）複製選取的文字。');}
   };
   $('send-review').onclick=()=>{
-    const provider=$('provider').value;
-    if(!$('consent').checked||working||!available(provider)||!$('prompt').value.trim())return;
+    ready();
+    if($('send-review').disabled)return;
+    const {provider,ticket}=preview;
     const label=$('provider').selectedOptions[0].textContent;
-    const payload={provider,prompt:$('prompt').value,confirmed:true};
+    preview=null;
     $('consent').checked=false;
+    $('send-hint').textContent='再次送出前請重新預覽';
     $('answer-box').hidden=true;
     job('正在等待雲端建議，請勿重複送出…',async()=>{
-      const result=await post('review',payload);
+      const result=await post('review',{provider,ticket,confirmed:true});
       $('answer').textContent=result.answer;$('answer-box').hidden=false;
       $('answer-label').textContent=label+' 的建議';
       $('answer-box').scrollIntoView({block:'nearest'});
@@ -270,19 +292,18 @@ const teaching = (() => {
       showRecords(await post('list',{family:drawing.family}));
       opened=true;
       resetStyle();page('learn');
-      $('include-notes').checked=false;buildPrompt();
     });
   }
   $('teach').onclick=openStudio;
   $('dismiss').onclick=()=>studio.close();
   studio.oncancel=e=>{if(working)e.preventDefault();};
-  studio.onclose=()=>{if(changed){changed=false;convert(current);}};
+  studio.onclose=()=>{resetPreview();if(changed){changed=false;convert(current);}};
   return {
     importReference,
     clear(){
       drawing=null;library=null;reference=null;opened=false;changed=false;
       $('pick-reference').disabled=$('teach').disabled=true;$('rule').value='';$('answer').textContent='';
-      $('prompt').value='';$('entries').replaceChildren();$('ref-table').replaceChildren();
+      resetPreview();$('entries').replaceChildren();$('ref-table').replaceChildren();
     },
     loaded(data){
       drawing=data;$('pick-reference').disabled=$('teach').disabled=false;

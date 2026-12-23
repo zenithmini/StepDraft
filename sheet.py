@@ -152,7 +152,13 @@ class Sheet:
             self.m.add_line(self.pt(*a),self.pt(*b),
                             dxfattribs={"layer":"TEXT","linetype":"JIS-CENTER"})
 
-    def frame(self, data):
+    def frame(self, data, frame="standard"):
+        if frame != "standard":
+            if frame != "none":
+                import frame_template
+                frame_template.apply(self, data, frame, scale_label(self.scale))
+            self.hole_table(data, separator=False)
+            return
         # 10 mm unbound margin on all sides, A3 landscape.
         t = self.text
         for a,b in [((10,10),(410,10)), ((410,10),(410,287)),
@@ -176,7 +182,7 @@ class Sheet:
         self.projection_symbol(175,21)
         self.hole_table(data)
 
-    def hole_table(self, data):
+    def hole_table(self, data, separator=True):
         def t(x,y,text,h=2.5,align="L",bold=False,cap=97):
             self.text(x,y,text,h,"TABLE",align,bold,cap)
         rows = data["holes"]
@@ -229,7 +235,8 @@ class Sheet:
             self.line((302,y-50),(410,y-50))
             t(307,y-60,"ENVELOPE   /   X, Y, Z",3.5,bold=True)
             t(307,y-73,"("+" × ".join(number(v) for v in data["size"])+")",3.5,bold=True)
-        self.line((302,67),(410,67),"FRAME")
+        if separator:
+            self.line((302,67),(410,67),"FRAME")
         self.text(307,60,"JIS B 0001:2019   /   DRAFT",3.5,"NOTE",bold=True,max_width=98)
         self.text(307,52,"Check tolerances, material, threads and finish.",2.5,"NOTE",max_width=98)
         self.text(307,44,"ORG.  __________    APPROVED  __________",2.5,"NOTE",max_width=98)
@@ -391,12 +398,13 @@ class Sheet:
             return
 
 
-def make_sheet(shape, data, path: Path):
+def make_sheet(shape, data, path: Path, frame="standard"):
     style = data.get("dimension_style", {"aci":150, "height":3.5})
     rules = data.get("standards", {})
     sheet = Sheet(data["size"], dim_aci=style["aci"], dim_height=style["height"], rules=rules)
     sheet.add_views(shape, data)
-    sheet.frame(data)
+    sheet.frame(data, frame)
+    data["frame"] = frame if frame in ("standard","none") else "custom"
     data["drafting_reference"] = "JIS B 0001:2019"
     data["drawing_status"] = "REVIEW"
     data["layers"] = {}

@@ -145,3 +145,43 @@ class Neighbors:
                     side=side, gap=median(gaps[side]) if gaps[side] else None,
                     reason="外形保留" if mandatory else "幾何預設" if score is None else
                     "意見分歧，沿用預設" if .4 < score < .6 else "近鄰建議")
+
+
+def check_latest(records):
+    """Compare reviewed linear labels with predictions using only older examples.
+
+    This evaluates the learned proposal before fallback, chain and layout rules.
+    Only reviewed alternatives are retained locally, not full source geometry.
+    """
+    grouped = defaultdict(list)
+    for example, item in records:
+        if item["vector"]:
+            grouped[example].append(item)
+    if len(grouped) < 2:
+        return None
+    latest = max(grouped)
+    labels = grouped.pop(latest)
+    model = Neighbors((i, r) for i, group in grouped.items() for r in group)
+    counts = dict(example=latest, training=len(grouped), optional=0, decisions=0,
+                  agreed=0, unknown=0, split=0, positions=0, sides=0, same_side=0)
+    gaps = []
+    for item in labels:
+        # A None default indicates no decisive vote. Never award points for
+        # mandatory outer dimensions or a geometric fallback.
+        prediction = model.predict(item, None, labels)
+        if item["kind"] != "overall":
+            counts["optional"] += 1
+            if prediction["selected"] is None:
+                counts["split" if prediction["votes"] else "unknown"] += 1
+            else:
+                counts["decisions"] += 1
+                counts["agreed"] += int(prediction["selected"] == item["use"])
+        if item["use"] and item.get("side"):
+            counts["positions"] += 1
+            if prediction["selected"] and prediction["side"]:
+                counts["sides"] += 1
+                if item["side"] == prediction["side"]:
+                    counts["same_side"] += 1
+                    if item.get("gap") is not None and prediction["gap"] is not None:
+                        gaps.append(abs(item["gap"]-prediction["gap"]))
+    return dict(counts, gaps=len(gaps), gap_error=round(sum(gaps)/len(gaps), 2) if gaps else None)

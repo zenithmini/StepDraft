@@ -13,6 +13,7 @@ import ezdxf
 import app
 import cloud
 import learning
+import pdm
 from convert import convert
 from dwg import available
 
@@ -76,6 +77,7 @@ class Records(unittest.TestCase):
 class Boundary(unittest.TestCase):
     def setUp(self):
         self.server = app.ThreadingHTTPServer(("127.0.0.1",0),app.Service)
+        self.server.portal = pdm.Portal(directory=self.enterContext(TemporaryDirectory()))
         self.server.review = cloud.Review()
         self.server.sample = None
         self.port=self.server.server_port
@@ -93,29 +95,63 @@ class Boundary(unittest.TestCase):
             sleep(0.01)
         self.assertEqual(self.server.review.status()["methods"], ["codex", "grok"])
 
-    def send(self, data, **kw):
+    def send(self, data, route="/ai/review", **kw):
         client=HTTPConnection("127.0.0.1",self.port,timeout=5)
         try:
-            headers={"Origin":self.origin,"X-StepDraft":"local",**kw}
-            client.request("POST","/ai/review",json.dumps(data).encode(),headers)
+            headers={"Origin":self.origin,"X-StepDraft":"local","X-PDM-Session":self.server.portal.session,
+                     "Content-Type":"application/json",**kw}
+            client.request("POST",route,json.dumps(data).encode(),headers)
             response=client.getresponse()
             return response.status,json.loads(response.read())
         finally:
             client.close()
 
+    def preview(self, provider):
+        status, result = self.send(dict(provider=provider,topic="views",format="rules"),"/ai/review/preview")
+        self.assertEqual(status,200)
+        self.assertEqual(result["prompt"],cloud.teaching_question("views","rules"))
+        return dict(provider=provider,ticket=result["ticket"],confirmed=True)
+
     def test_require_consent_and_same_origin(self):
-        body=dict(provider="codex",prompt="核准摘要",confirmed=True,
-                  name="secret.step",preview="not sent")
         with patch.object(cloud.cli_review,"ask",return_value="回覆") as ask:
+            body = self.preview("codex")
             for kw in [{"Origin":"https://different.test"}, {"X-StepDraft":""},
-                       {"Host":"other.test"}, {"Sec-Fetch-Site":"cross-site"}]:
+                       {"Host":"other.test"}, {"Sec-Fetch-Site":"cross-site"},{"X-PDM-Session":""}]:
                 self.assertEqual(self.send(body,**kw)[0],403)
-            for k in (dict(confirmed=False),dict(prompt=""),dict(provider="manual"),
-                      dict(prompt="x"*5001),dict(confirmed="yes")):
+            self.assertEqual(self.send(body,**{"Content-Type":"text/plain"})[0],400)
+            for k in (dict(confirmed=False),dict(prompt="工件資料"),dict(name="part.step"),
+                      dict(preview="private"),dict(confirmed="yes"),dict(ticket=[])):
                 self.assertEqual(self.send(dict(body,**k))[0],422)
             ask.assert_not_called()
             self.assertEqual(self.send(body),(200,{"answer":"回覆"}))
-            ask.assert_called_once_with("codex","核准摘要")
+            self.assertEqual(self.send(body)[0],422)
+            ask.assert_called_once_with("codex",cloud.teaching_question("views","rules"))
+
+    def test_no_free_text_wrong_service_replay_or_expired_approval(self):
+        with patch.object(cloud.cli_review,"ask") as ask:
+            for k in (dict(note="private"),dict(format="a.dwg"),dict(topic="H01"),dict(topic=[])):
+                data = dict(provider="grok",topic="views",format="rules")
+                data.update(k)
+                self.assertEqual(self.send(data,"/ai/review/preview")[0],422)
+            self.assertEqual(self.send(dict(provider="grok",confirmed=True,prompt="private"))[0],422)
+            body = self.preview("grok")
+            self.assertEqual(self.send(dict(body, provider="codex"))[0],422)
+            self.assertEqual(self.send(body)[0],422)
+            with patch.object(cloud,"monotonic",return_value=10):
+                body = self.preview("grok")
+            with patch.object(cloud,"monotonic",return_value=310):
+                self.assertEqual(self.send(body)[0],422)
+            body = self.preview("grok")
+            self.server.review.auth("refresh", dict(provider="grok"))
+            self.assertEqual(self.send(body)[0],422)
+            ask.assert_not_called()
+
+    def test_review_failure_burns_ticket(self):
+        with patch.object(cloud.cli_review,"ask",side_effect=TimeoutError) as ask:
+            body = self.preview("grok")
+            self.assertEqual(self.send(body)[0],422)
+            self.assertEqual(self.send(body)[0],422)
+            ask.assert_called_once_with("grok",cloud.teaching_question("views","rules"))
 
     def test_api_methods_no_credentials_or_tools_in_body(self):
         for provider,host in (("xai","api.grok.com"),("openai","api.openai.com")):
@@ -126,18 +162,18 @@ class Boundary(unittest.TestCase):
                 res.status=200
                 res.read.return_value=json.dumps(dict(status="completed",output=[
                     dict(type="message",content=[dict(type="output_text",text="answer")])])).encode()
-                body=dict(provider=provider,prompt="test",confirmed=True)
+                body=self.preview(provider)
                 self.assertEqual(self.send(body),(200,{"answer":"answer"}))
                 self.assertNotIn("mock-token",str(self.server.review.status()))
                 self.assertEqual(connect.call_args.args[0],host)
                 method,path,payload,headers=conn.request.call_args.args
                 self.assertEqual((method,path),("POST","/v1/responses"))
                 self.assertEqual(headers["Authorization"],"Bearer mock-token")
-                self.assertEqual(json.loads(payload),dict(input="test",model="company-model",
+                self.assertEqual(json.loads(payload),dict(input=cloud.teaching_question("views","rules"),model="company-model",
                                                            store=False,max_output_tokens=1500))
                 res.status=307
                 res.read.return_value=b"mock-token"
-                code,info=self.send(body)
+                code,info=self.send(self.preview(provider))
                 self.assertEqual(code,422)
                 self.assertNotIn("mock-token",str(info))
                 self.assertEqual(conn.request.call_count,2)
@@ -146,6 +182,6 @@ class Boundary(unittest.TestCase):
         args=("http://127.0.0.1:28418/mcp","dummy-token","agent-demo")
         self.server.review.extra=("openbot",args)
         with patch.object(cloud.openbot_mcp,"ask",return_value="ok") as ask:
-            self.assertEqual(self.send(dict(provider="openbot",prompt="test",confirmed=True)),
+            self.assertEqual(self.send(self.preview("openbot")),
                              (200,{"answer":"ok"}))
-            ask.assert_called_once_with(*args,"test")
+            ask.assert_called_once_with(*args,cloud.teaching_question("views","rules"))

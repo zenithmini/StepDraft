@@ -167,6 +167,22 @@ window.dimensionTools=(()=>{
   function library(parent,stats){
     if(!stats)return;
     parent.append(tag('p',stats.parts+' 件 · 已對應 '+stats.matched+' 筆 · 確認省略 '+stats.omitted+' 筆'));
+    const v=stats.validation;
+    if(v){
+      const box=details('本機學習驗證 · 留出樣本 #'+v.example);
+      box.classList.add('dm-validation');
+      box.append(tag('p','用較早的 '+v.training+' 件同類樣本，預測最近一件已核准的線性標註。該件不參與這次預測。'));
+      const ratio=(n,d)=>d?n+' / '+d:'尚無可比較項目';
+      box.append(tag('strong','標註或省略一致　'+ratio(v.agreed,v.decisions)));
+      box.append(tag('p','共 '+v.optional+' 個選填尺寸，缺少相似例 '+v.unknown+' 個、意見分歧 '+v.split+' 個。外形必標尺寸不計分。'));
+      box.append(tag('strong','標註側一致　'+ratio(v.same_side,v.sides)));
+      box.append(tag('p','已核准位置 '+v.positions+' 筆，可預測標註側 '+v.sides+' 筆。'+
+        (v.gaps?'同側 '+v.gaps+' 筆的紙面間距平均絕對誤差為 '+v.gap_error+' mm。':'')));
+      box.append(tag('small','僅比較審核過的標註選擇與避讓前的位置建議。結果無法代表整張圖的正確率。'));
+      parent.append(box);
+    }else{
+      parent.append(tag('p','核准至少兩件含線性標註的同類零件後，可檢查其他樣本能否預測最新一件的標註。'));
+    }
     const db=details('加工基準與公差資料庫（'+stats.specs.length+'）');
     db.append(tag('p','依核准樣本編號與原圖尺寸序號追溯。基準方向依 STEP 自動選向，偏差單位為 mm。'));
     for(const r of stats.specs){

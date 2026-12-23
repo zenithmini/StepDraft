@@ -108,8 +108,13 @@ def overview(directory, family):
             specs.append(item)
         count = omissions = 0
         parts = set()
-        for example, item in examples(db, family):
+        records = list(examples(db, family))
+        for example, item in records:
             parts.add(example)
             count += int(item["use"])
             omissions += int(not item["use"])
-    return dict(parts=len(parts), matched=count, omitted=omissions, specs=specs)
+    result = dict(parts=len(parts), matched=count, omitted=omissions, specs=specs)
+    if len(parts) >= 2:
+        from dimensioning import check_latest
+        result["validation"] = check_latest(records)
+    return result

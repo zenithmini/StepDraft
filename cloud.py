@@ -3,6 +3,8 @@ from getpass import getpass
 from http.client import HTTPSConnection, HTTPException
 import json
 import re
+import secrets
+from time import monotonic
 import sys
 from threading import Lock
 
@@ -47,9 +49,43 @@ def api_review(provider, model, key, prompt):
     raise ValueError("未收到完整文字建議，請至服務端確認結果。")
 
 
+# Deliberately independent of CAD, example stores, CP-PDM, browser text and names.
+# Only these public teaching questions can become review content.
+QUESTIONS = {
+    "views": ("視圖與投影", "從單一 STEP 實體產生第三角法加工圖時，如何選正視方向、對齊三視圖並判斷是否需要剖視？"),
+    "dimensions": ("選擇必要尺寸", "如何從外形、台階和孔群選取必要尺寸，區分加工尺寸與參考尺寸，避免漏標與封閉尺寸鏈？"),
+    "layout": ("標註位置與避讓", "如何安排尺寸、尺寸界線、孔群引線及文字的間距，降低互相遮蔽或跨越視圖的機會？"),
+    "bores": ("孔、沉孔與孔群", "如何判斷孔徑、孔深、階梯孔及重複孔群需要哪些標註與視圖？哪些資訊無法只憑幾何判斷？"),
+    "datums": ("加工基準與公差", "選擇加工基準、配合與公差前，需要向設計及製程人員取得哪些功能與檢驗條件？"),
+    "layers": ("圖層與線型", "如何區分可見輪廓、隱藏線、中心線、尺寸、備註與圖框，檢查 CAD 圖層、線型及列印線寬？"),
+    "quality": ("驗證 3D 與 2D 對應", "如何檢驗 STEP 特徵和 2D 標註的對應品質，分辨重複尺寸、不確定的視圖配對與真正漏標？"),
+}
+FORMATS = {
+    "checklist": ("檢查清單", "請列出可逐項核對的檢查清單。"),
+    "example": ("虛構零件示例", "請以自行虛構的零件示範判斷步驟，清楚標明假設。"),
+    "rules": ("自動出圖規則", "請整理成可用簡單幾何測試的判斷規則、例外和需人工確認的條件。"),
+}
+
+
+def catalog():
+    return {name: {key: value[0] for key, value in group.items()}
+            for name, group in (("questions", QUESTIONS), ("formats", FORMATS))}
+
+
+def teaching_question(topic, form):
+    if (not isinstance(topic, str) or topic not in QUESTIONS or
+            not isinstance(form, str) or form not in FORMATS):
+        raise ValueError("請選擇通用製圖問題和回答方式。")
+    return "\n".join(("請以繁體中文說明一般機械製圖原則，參考 JIS B 0001 常用規則。",
+                      QUESTIONS[topic][1], FORMATS[form][1],
+                      "未提供實際圖檔。請勿使用工具、讀取檔案、猜測設計公差或宣稱已驗證合規。"))
+
+
 class Review:
     def __init__(self):
         self.lock = Lock()
+        self._guard = Lock()
+        self._pending = {}
         self.accounts = Accounts(self.lock)
         self.extra = None
         self.preferred = "manual"
@@ -66,7 +102,7 @@ class Review:
   3   OpenBot  ·  連接指定代理的 MCP
   4   OpenAI API  ·  另需 API 授權及額度
   5   Grok API    ·  另需 API 授權及額度
-  0   只在本機試用或手動複製摘要
+  0   只在本機試用或手動複製通用問題
 官方 CLI 登入會保留登入狀態。API 和 MCP 金鑰只在本次執行期間使用。
 請勿輸入聊天網站密碼或 Cookie。""")
         choice = input("輸入 0 到 5，再按 Return  ").strip() or "0"
@@ -98,20 +134,50 @@ class Review:
         return self.accounts.snapshot(self.preferred, self.extra[0] if self.extra else None)
 
     def auth(self, operation, data):
-        self.accounts.action(operation, data)
+        with self._guard:
+            self.accounts.action(operation, data)
+            if operation != "status":
+                self._pending.clear()
         return self.status()
 
     def close(self):
+        with self._guard:
+            self._pending.clear()
         self.accounts.close()
 
+    def preview(self, data):
+        # No network, file or user data access. Short-lived receipts are process-local.
+        if set(data) != {"provider", "topic", "format"}:
+            raise ValueError("僅允許預覽通用問題。")
+        provider = data["provider"]
+        prompt = teaching_question(data["topic"], data["format"])
+        with self._guard:
+            if provider == "manual":
+                return dict(provider=provider, prompt=prompt)
+            if provider not in self.status()["methods"]:
+                raise ValueError("請確認已登入所選服務。")
+            now = monotonic()
+            self._pending = {k: v for k, v in self._pending.items() if v[0] > now}
+            if len(self._pending) >= 8:
+                self._pending.pop(next(iter(self._pending)))
+            ticket = secrets.token_urlsafe(32)
+            self._pending[ticket] = (now + 300, provider, prompt)
+            return dict(provider=provider, prompt=prompt, ticket=ticket)
+
     def ask(self, data):
-        provider, prompt = data.get("provider"), data.get("prompt")
-        if data.get("confirmed") is not True or provider not in self.status()["methods"]:
-            raise ValueError("請先設定並確認送出的服務。")
-        if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= len(prompt) <= 5000 or "\x00" in prompt:
-            raise ValueError("請確認摘要不為空白且不超過 5000 字。")
-        if not self.lock.acquire(blocking=False):
-            raise ValueError("上一則請求仍在等待回應，請稍後再試。")
+        if (set(data) != {"provider", "ticket", "confirmed"} or data["confirmed"] is not True
+                or not isinstance(data["ticket"], str)):
+            raise ValueError("請預覽通用問題，並確認本次內容及接收服務。")
+        provider = data["provider"]
+        with self._guard:
+            # Consume before I/O, even on timeouts. Never retry a confirmed send.
+            entry = self._pending.pop(data["ticket"], None)
+            if (not entry or monotonic() >= entry[0] or provider != entry[1]
+                    or provider not in self.status()["methods"]):
+                raise ValueError("確認已失效，請重新預覽並核對接收服務。")
+            prompt = entry[2]
+            if not self.lock.acquire(blocking=False):
+                raise ValueError("上一則請求仍在等待回應，請稍後重新預覽。")
         try:
             if provider in ("grok", "codex"):
                 answer = self.accounts.review(provider, prompt)

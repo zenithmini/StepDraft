@@ -20,7 +20,7 @@ def _reserved(filename):
     return PureWindowsPath(filename).is_reserved()
 
 
-def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False):
+def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False, frame="standard"):
     """Write all outputs to a new folder. No existing drawings are overwritten."""
     source, folder = Path(source), Path(folder)
     name = name or source.name
@@ -42,7 +42,7 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
     if _reserved(stem + ".dxf"):
         stem = "_" + stem
     dxf = folder / (stem+".dxf")
-    doc = make_sheet(shape, report, dxf)
+    doc = make_sheet(shape, report, dxf, frame)
     plot(doc,report["plot_scale"],dxf, report["layers"])
     report["dwg_verified"] = False
     if dwg:
@@ -72,6 +72,7 @@ def main():
     parser.add_argument("--orientation",choices=("auto","original"),default="auto")
     parser.add_argument("--no-dwg",action="store_true",help="略過選用的 DWG 轉檔")
     parser.add_argument("--use-library",action="store_true",help="套用本機核准的同類尺寸樣式")
+    parser.add_argument("--frame",default="standard",help="standard、none 或空白 A3 圖框的 DWG / DXF 路徑")
     parser.add_argument("--job",action="store_true",help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.job:
@@ -79,7 +80,7 @@ def main():
         folder = args.source[0].parent
         name = (folder/"name.txt").read_text(encoding="utf-8")
         try:
-            convert(args.source[0],folder/"result",args.orientation,name=name,use_library=True)
+            convert(args.source[0],folder/"result",args.orientation,name=name,use_library=True,frame=args.frame)
         except ValueError as e:
             (folder/"error.txt").write_text(str(e),encoding="utf-8")
             return 1
@@ -92,7 +93,7 @@ def main():
             version += 1
             path = args.out / (source.stem + f"_{version}")
         try:
-            report = convert(source,path,args.orientation,dwg=not args.no_dwg, use_library=args.use_library)
+            report = convert(source,path,args.orientation,dwg=not args.no_dwg, use_library=args.use_library,frame=args.frame)
         except Exception as exc:
             failed = True
             print(f"{source}  轉換失敗，{exc}",file=sys.stderr)
