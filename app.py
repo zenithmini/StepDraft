@@ -111,7 +111,9 @@ class Service(BaseHTTPRequestHandler):
             self.send_header("Cache-Control","no-store")
             self.send_header("Content-Security-Policy","default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
             self.send_header("X-Content-Type-Options","nosniff")
-            self.send_header("Referrer-Policy","no-referrer")
+            # WebKit sends Origin: null on same-origin POSTs under no-referrer.
+            # Keep the local origin for these requests and omit external referrers.
+            self.send_header("Referrer-Policy","same-origin")
             self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -169,7 +171,7 @@ class Service(BaseHTTPRequestHandler):
         expected = "http://" + self.headers.get("Host", "")
         if (self.headers.get("Origin") != expected or self.headers.get("X-StepDraft") != "local"
                 or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"):
-            return self.respond({"error":"請從本機 StepDraft 開啟學習面板。"},403)
+            return self.respond({"error":"無法驗證網頁來源。請用啟動程式開啟的本機分頁，或在瀏覽器貼上終端機顯示的完整網址。"},403)
         portal = getattr(self.server, "portal", None)
         if portal and portal.session and not secrets.compare_digest(
                 self.headers.get("X-PDM-Session", "").encode(), portal.session.encode()):

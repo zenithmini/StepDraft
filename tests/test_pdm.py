@@ -151,10 +151,25 @@ class Pairing(unittest.TestCase):
         thr.start()
         self.addCleanup(srv.shutdown)
         url=f"http://127.0.0.1:{srv.server_port}"
+        # Safari uses the page's referrer policy to compute Origin on local
+        # same-origin mode POSTs. Never work around a null origin by trusting it.
+        for path in ("/", "/index.html"):
+            with self.subTest(path=path):
+                conn=HTTPConnection("127.0.0.1",srv.server_port,timeout=3)
+                try:
+                    conn.request("GET",path)
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,200)
+                    self.assertEqual(response.getheader("Referrer-Policy"),"same-origin")
+                    self.assertNotIn(self.portal.session.encode(),response.read())
+                finally:
+                    conn.close()
         for origin,secret,code in ((url,"",403),("https://foreign.invalid",self.portal.session,403),
+                                    ("null",self.portal.session,403),
                                     (url,self.portal.session,200)):
             conn=HTTPConnection("127.0.0.1",srv.server_port,timeout=3)
-            conn.request("POST","/ai/pdm/info",b"{}",{"Origin":origin,"X-StepDraft":"local","X-PDM-Session":secret})
+            conn.request("POST","/ai/pdm/info",b"{}",{"Origin":origin,"X-StepDraft":"local","X-PDM-Session":secret,
+                                                       "Sec-Fetch-Site":"same-origin","Sec-Fetch-Mode":"same-origin"})
             response=conn.getresponse()
             body=response.read()
             self.assertNotIn(self.portal.session.encode(),body)
