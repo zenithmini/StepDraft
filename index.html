@@ -249,6 +249,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 <link rel="stylesheet" href="/teach.css">
 <link rel="stylesheet" href="/pdm.css">
 <link rel="stylesheet" href="/auth.css">
+<link rel="stylesheet" href="/duet.css">
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
@@ -339,6 +340,10 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
           <dd><span><b>X</b><strong id="x"></strong></span><span><b>Y</b><strong id="y"></strong></span><span><b>Z</b><strong id="z"></strong></span></dd>
         </div>
       </dl>
+      <div id="duet-tools">
+        <button id="duet-open" aria-haspopup="dialog" aria-controls="duet">Grok 繪圖 · GPT 審圖 <span aria-hidden="true">→</span></button>
+        <button id="duet-revert" hidden>還原原圖</button>
+      </div>
       <details id="dimension-plan" hidden></details>
       <div id="warnings" hidden></div>
       <p class="note"><svg aria-hidden="true"><use href="#i-info"/></svg><span id="note"></span></p>
@@ -393,6 +398,46 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   </article>
 </main>
 <div id="overlay" hidden></div>
+<dialog id="duet" aria-labelledby="duet-title">
+  <div class="dialog-head">
+    <h2 id="duet-title">Grok 繪圖 · GPT 審圖</h2>
+    <button id="duet-close" aria-label="關閉協作"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div id="duet-body">
+    <p>Grok 選擇線性尺寸排法，本機 CAD 重畫，GPT 依指標建議採用或退修。尺寸值、基準、公差與圖框維持不變。</p>
+    <div id="duet-compare" hidden>
+      <div class="duet-row"><strong id="duet-caption"></strong><button id="duet-toggle">查看原圖</button></div>
+      <img id="duet-image" alt="本機排版比較">
+      <details><summary id="duet-changed"></summary><div id="duet-diff"></div></details>
+    </div>
+    <div id="duet-local">
+      <h3>本機試排 <small>紙面估算 · 數值不外傳</small></h3>
+      <table aria-label="本機試排比較">
+        <thead><tr><th>方案</th><th>最小文字淨距</th><th>交叉數</th><th>界線總長</th></tr></thead>
+        <tbody id="duet-table"></tbody>
+      </table>
+    </div>
+    <div id="duet-consent">
+      <div class="duet-row">
+        <h3>核准本次雲端訊息</h3>
+        <label>上限 <select id="duet-limit"><option value="2">2 輪 · 最多 4 次</option><option value="1">1 輪 · 最多 2 次</option></select></label>
+      </div>
+      <p>只送出方案代碼、指標變化及固定審圖意見。圖檔、圖號、實際數值和訓練資料留在本機。請逐項展開核對，確認所有可能的訊息均非機密且公司允許傳送。每步最多送出其中一則，會使用帳號額度。</p>
+      <div id="duet-groups"></div>
+    </div>
+    <ol id="duet-log" aria-label="協作紀錄" aria-live="polite"></ol>
+  </div>
+  <div id="duet-footer">
+    <div id="duet-status" role="status"></div>
+    <div class="duet-row">
+      <button id="duet-accounts">管理 AI 帳號</button>
+      <button id="duet-stop" hidden>停止後續請求</button>
+      <button id="duet-back" hidden>保留原圖</button>
+      <button id="duet-start" class="duet-primary" disabled>開始自動協作</button>
+      <button id="duet-apply" class="duet-primary" hidden>採用審圖草稿</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="auth-dialog" aria-labelledby="auth-title">
   <div class="dialog-head">
     <h2 id="auth-title">AI 帳號</h2>
@@ -423,7 +468,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="dialog-head"><h2 id="guide-title">操作說明</h2><button id="close" aria-label="關閉說明"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <dl>
-    <dt>混合式 AI</dt><dd>STEP 幾何、2D 尺寸對應、標註取捨與圖框都在本機處理。雲端 AI 只回答您選好並逐次確認的通用問題。登入、登出和檢查帳號不會送出製圖資料。連線測試另行確認後只送出「請只回覆 OK。」。</dd>
+    <dt>混合式 AI</dt><dd>STEP 幾何、2D 尺寸對應、標註取捨與圖框都在本機處理。製圖學習只送出逐次確認的通用問題。「Grok 繪圖 · GPT 審圖」須另行核准每一步可能送出的方案比較與固定意見，本機驗證草稿後由您決定是否採用。登入、登出和檢查帳號不會送出製圖資料。連線測試另行確認後只送出「請只回覆 OK。」。</dd>
     <dt>保護公司資料</dt><dd>請將程式、圖檔、學習庫與下載目錄放在未同步到雲端的本機位置，停用會讀取網頁的外掛。從 CP-PDM 下載的資料只供本機比對與出圖。學習庫和匯出檔會包含公司資料，請依內規保管。</dd>
     <dt>匯入零件</dt><dd>選擇或拖入一個 STEP 或 STP 檔，限單一實體、40 MB 以內。組立件請先另存個別零件。</dd>
     <dt>選擇方向</dt><dd>「自動選向」會依模型特徵安排視圖。「原始軸向」保留 STEP 的 XYZ 方向。兩者都以出圖後 XYZ 最小值作為孔表原點。匯入後切換方向會重新出圖，範例維持預設方向。</dd>
@@ -693,7 +738,8 @@ function clearLayers() {
 
 let current=null, request;
 function downloads(data) {
-  const base = data.name.replace(/\.(step|stp)$/i,'').replace(/[\\/:*?"<>|]/g,'_') || 'drawing';
+  const name = data.name.replace(/\.(step|stp)$/i,'').replace(/[\\/:*?"<>|]/g,'_') || 'drawing';
+  const base = data.layout && data.layout!=='BASE' ? name+'-REVIEW' : name;
   for (const [ext,label,icon] of [
     ['dxf','下載 DXF','download'],['dwg','DWG','cube'],['pdf','PDF','file'],['zip','ZIP','zip']
   ]) {
@@ -733,6 +779,7 @@ function display(data) {
   fit();
 }
 function loading(file) {
+  duet.reset();
   teaching.clear();
   $('file-notice').textContent='';
   clearLayers();
@@ -812,6 +859,15 @@ $('frame-clear').onclick=()=>{
   $('frame-clear').hidden=true;
   if(redraw){frameMenu.value='standard';chooseFrame();}
 };
+function frameJob(file,orientation,layout) {
+  const template=frames[frameMenu.value];
+  if(!template && !['none','standard'].includes(frameMenu.value))return null;
+  const mode=template?template.name.slice(-3).toLowerCase():frameMenu.value;
+  const url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode,layout});
+  const headers={'X-StepDraft':'local','X-PDM-Session':window.pdmSession||''};
+  const body=new Blob([file||'',template||'-'],{type:'application/octet-stream'});
+  return {url,options:{method:'POST',headers,body}};
+}
 async function convert(file) {
   request?.abort();
   const controller = new AbortController();
@@ -825,13 +881,10 @@ async function convert(file) {
   let url = file ? '/api/convert?'+new URLSearchParams({name:file.name,orientation}) : '/api/sample';
   const options={signal:controller.signal,mode:'same-origin',redirect:'error',method:file?'POST':'GET',body:file||undefined};
   if(frameMenu.value!=='standard'){
-    const template=frames[frameMenu.value];
-    if(!template && frameMenu.value!=='none')return problem('請重新選擇圖框。');
-    const mode=template?template.name.slice(-3).toLowerCase():'none';
-    url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode});
-    options.method='POST';
-    options.headers={'X-StepDraft':'local','X-PDM-Session':window.pdmSession||''};
-    options.body=new Blob([file||'',template||'-'],{type:'application/octet-stream'});
+    const job=frameJob(file,orientation,'BASE');
+    if(!job)return problem('請重新選擇圖框。');
+    url=job.url;
+    Object.assign(options,job.options);
   }
   frameControls(true);
   try {
@@ -842,7 +895,7 @@ async function convert(file) {
     if (!data.preview?.startsWith('data:image/')) return problem('預覽資料不完整，請重新產生圖檔。');
     sheet.src=data.preview;
     await sheet.decode();
-    if (!controller.signal.aborted) display(data);
+    if (!controller.signal.aborted) { display(data); duet.loaded(data,orientation); }
   } catch(error) {
     if (!controller.signal.aborted) problem(error instanceof TypeError ? '無法連線到轉圖服務，請確認服務仍在執行。' : '無法讀取轉圖結果，請重新嘗試。');
   } finally {
@@ -916,6 +969,7 @@ $('close').onclick=()=>$('guide').close();
 <script src="/teach.js"></script>
 <script src="/decision.js"></script>
 <script src="/pdm.js"></script>
+<script src="/duet.js"></script>
 <script>convert(null);</script>
 </body>
 </html>

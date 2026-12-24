@@ -9,6 +9,7 @@ import sys
 from threading import Lock
 
 from accounts import Accounts
+from duet import Dialogue
 import cli_review
 import openbot_mcp
 
@@ -86,6 +87,7 @@ class Review:
         self.lock = Lock()
         self._guard = Lock()
         self._pending = {}
+        self._dialogues = {}
         self.accounts = Accounts(self.lock)
         self.extra = None
         self.preferred = "manual"
@@ -138,11 +140,13 @@ class Review:
             self.accounts.action(operation, data)
             if operation != "status":
                 self._pending.clear()
+                self._dialogues.clear()
         return self.status()
 
     def close(self):
         with self._guard:
             self._pending.clear()
+            self._dialogues.clear()
         self.accounts.close()
 
     def preview(self, data):
@@ -186,5 +190,67 @@ class Review:
             else:
                 answer = api_review(provider, *self.extra[1], prompt)
             return {"answer":answer[:12000]}
+        finally:
+            self.lock.release()
+
+    def duet(self, action, data):
+        with self._guard:
+            now = monotonic()
+            sessions = self._dialogues
+            for key in list(sessions):
+                if sessions[key][0] <= now:
+                    del sessions[key]
+            if action == "preview":
+                flow = Dialogue(data)
+                while len(sessions) >= 8:
+                    del sessions[next(iter(sessions))]
+                key, ticket = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
+                sessions[key] = (now+300, ticket, flow)
+                return dict(id=key, ticket=ticket, groups=flow.preview())
+
+            key = data.get("id")
+            if not isinstance(key, str) or action not in ("cancel", "next"):
+                raise ValueError("請重新開啟雙 AI 協作。")
+            if action == "cancel" and set(data) == {"id"}:
+                sessions.pop(key, None)
+                return dict(done=True)
+            session = sessions.get(key)
+            if (action != "next" or not session or not session[1]
+                    or data.get("ticket") != session[1]):
+                raise ValueError("授權已使用或失效，請重新核對。")
+            flow = session[2]
+            fields = {"id", "ticket"}
+            if not flow.step:
+                fields.add("confirmed")
+                flags = data.get("confirmed")
+                if (not isinstance(flags, list) or len(flags) != len(flow.groups)
+                        or any(flag is not True for flag in flags)):
+                    raise ValueError("請逐項核對接收服務與所有可能的訊息。")
+            if set(data) != fields:
+                raise ValueError("不接受其他資料。")
+            if not {"grok", "codex"} <= set(self.status()["methods"]):
+                del sessions[key]
+                raise ValueError("請先登入 Grok 和 ChatGPT。")
+            provider, prompt = flow.outgoing()
+            if not self.lock.acquire(blocking=False):
+                raise ValueError("上一則請求仍在等待回應。")
+            # Burn this receipt before I/O. Concurrent cancellation also invalidates the next step.
+            sessions[key] = (now+300, None, flow)
+        try:
+            reply = self.accounts.review(provider, prompt)
+            with self._guard:
+                if key not in sessions or monotonic() >= sessions[key][0]:
+                    raise ValueError("協作已停止或授權已失效。")
+                result = flow.receive(reply)
+                if result["done"]:
+                    del sessions[key]
+                else:
+                    result["ticket"] = secrets.token_urlsafe(32)
+                    sessions[key] = (monotonic()+300, result["ticket"], flow)
+                return result
+        except Exception:
+            with self._guard:
+                sessions.pop(key, None)
+            raise
         finally:
             self.lock.release()

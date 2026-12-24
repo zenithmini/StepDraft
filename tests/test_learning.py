@@ -106,6 +106,23 @@ class Boundary(unittest.TestCase):
         finally:
             client.close()
 
+    def test_duet_same_origin_and_session_required(self):
+        with patch.object(cloud.cli_review, "ask") as ask:
+            data = dict(grades={"LINES": "==+"}, rounds=1)
+            route = "/ai/duet/preview"
+            for headers in ({"Origin": "null"}, {"X-PDM-Session": "wrong"},
+                            {"X-StepDraft": ""}, {"Sec-Fetch-Site": "cross-site"}):
+                self.assertEqual(self.send(data, route, **headers)[0], 403)
+            self.assertEqual(self.send(data, route+"?extra=1")[0], 400)
+            status, preview = self.send(data, route)
+            self.assertEqual(status, 200)
+            body = dict(id=preview["id"], ticket=preview["ticket"], confirmed=[True, True])
+            self.assertEqual(self.send(body, "/ai/duet/next", **{"Origin": "null"})[0], 403)
+            ask.assert_not_called()
+            ask.return_value = "STOP"
+            self.assertEqual(self.send(body, "/ai/duet/next"), (200, dict(done=True, code="STOP")))
+            self.assertEqual(ask.call_args.args, ("grok", preview["groups"][0][0]))
+
     def preview(self, provider):
         status, result = self.send(dict(provider=provider,topic="views",format="rules"),"/ai/review/preview")
         self.assertEqual(status,200)

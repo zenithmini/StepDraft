@@ -1,0 +1,83 @@
+"""Finite, pre-viewable drafting and review dialogue. No access to files or free text."""
+from layout_choices import STRATEGIES
+
+NAMES = {"SPACE": "文字留白", "LINES": "縮短界線", "BALANCE": "均衡配置"}
+FEEDBACK = {"GAP": "加大文字淨距", "TRIM": "減少交叉或縮短尺寸界線"}
+SCOPE = ("只評估線性標註排版。沒有圖檔，不得使用工具、推測公差或判定合規。"
+         "只回覆一個指定的英文代碼，不加符號或說明。")
+LEVELS = ("最小文字淨距", "交叉數", "界線總長")
+DIRECTIONS = {"=": "不變", "+": "改善且最優", ">": "改善", "-": "變差"}
+
+
+def catalogue(data):
+    if (set(data) != {"grades", "rounds"} or type(data["rounds"]) is not int
+            or data["rounds"] not in (1, 2) or not isinstance(data["grades"], dict)):
+        raise ValueError("請重新預覽雙 AI 協作內容。")
+    grades = data["grades"]
+    if not grades or not grades.keys() <= NAMES.keys():
+        raise ValueError("沒有可用的排版方案。")
+    codes = [key for key in STRATEGIES if key in grades]
+    lines = []
+    for key in codes:
+        g = grades[key]
+        if (not isinstance(g, str) or len(g) != 3 or not set(g) <= DIRECTIONS.keys()
+                or "-" in g[:2] or not set(g).intersection("+>")):
+            raise ValueError("排版評估格式不符。")
+        values = "、".join(label + DIRECTIONS[c] for label, c in zip(LEVELS, g))
+        lines.append(f"{key}（{NAMES[key]}）{values}")
+    info = SCOPE + "\n本機候選方案相對原圖的變化（最優可並列）\n" + "\n".join(lines)
+
+    def draw(previous="", feedback=""):
+        choices = [k for k in codes if k != previous]
+        instruction = ("優先避免交叉並兼顧文字留白與界線長度。" if not previous else
+                       f"上次選擇 {previous}，GPT 要求{FEEDBACK[feedback]}。請改選另一方案。")
+        return ("你是 Grok 繪圖員。" + info + "\n" + instruction +
+                "請指定本機 CAD 採用的排法，選 " + "、".join(choices) + " 或 STOP 保留原圖。")
+
+    def check(code, final, previous="", feedback=""):
+        options = "PASS 建議人工複核、STOP 保留原圖。"
+        if not final:
+            options += "如需改畫，可回覆 GAP 加大文字淨距或 TRIM 減少交叉或縮短尺寸界線。"
+        prior = (f"上輪 {previous} 退修，要求{FEEDBACK[feedback]}。未改善時選 STOP。" if previous else "")
+        return ("你是 GPT 審圖員。" + info + "\n" + prior + f"Grok 已選 {code}。"
+                "請比較各方案，優先減少交叉，兼顧文字淨距與界線總長。" + options)
+
+    repeat = len(codes) > 1 and data["rounds"] == 2
+    groups = [{"": draw()}, {k: check(k, not repeat) for k in codes}]
+    if repeat:
+        groups += [{k+f: draw(k, f) for k in codes for f in FEEDBACK},
+                   {k+f+n: check(n, True, k, f) for k in codes for f in FEEDBACK for n in codes if n != k}]
+    return groups
+
+
+class Dialogue:
+    def __init__(self, data):
+        self.groups = catalogue(data)
+        self.step = 0
+        self.key = ""
+        self.draft = ""
+
+    def preview(self):
+        return [list(group.values()) for group in self.groups]
+
+    def outgoing(self):
+        return ("grok" if self.step % 2 == 0 else "codex", self.groups[self.step][self.key])
+
+    def receive(self, answer):
+        # Never insert model output in another prompt. Select a pre-approved branch.
+        code = answer.strip().upper()
+        self.step += 1
+        if code == "STOP":
+            return dict(code=code, done=True)
+        if self.step % 2:
+            if code not in self.groups[1] or code == self.draft:
+                raise ValueError("Grok 未選擇有效的新方案，已停止並保留原圖。")
+            self.draft = code
+            self.key += code
+        elif code == "PASS":
+            return dict(code=code, done=True, approved=self.draft)
+        elif code in FEEDBACK and self.step < len(self.groups):
+            self.key = self.draft + code
+        else:
+            raise ValueError("GPT 未提供有效的審圖決定，已停止並保留原圖。")
+        return dict(code=code, done=False)

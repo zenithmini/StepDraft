@@ -1,0 +1,44 @@
+#duet-tools button{width:100%;padding:10px 8px;color:var(--teal);border:1px solid #afd5cf;background:#f3fbf9}
+#duet-tools button:hover{background:var(--wash)}
+#duet-revert::before{content:'審圖草稿 ·';color:var(--sub)}
+#duet{width:min(680px,95vw);max-height:93vh;max-height:93dvh;padding:0}
+#duet[open]{display:flex;flex-direction:column}
+#duet .dialog-head,#duet-footer{padding:16px 24px}
+#duet .dialog-head{border-bottom:1px solid var(--line)}
+#duet h2{font-size:19px}
+#duet h3{margin:0;font-size:15px}
+#duet small{margin-left:6px;font-size:12px;font-weight:400;color:var(--sub)}
+#duet-body{overflow:auto;padding:16px 24px;scrollbar-width:thin}
+#duet p,#duet-status{font-size:13px;line-height:1.7;color:var(--sub)}
+#duet-local,#duet-consent,#duet-compare,#duet-log:not(:empty){margin-top:16px}
+#duet table{width:100%;margin-top:8px;border-collapse:collapse;text-align:right;font-size:13px}
+#duet th{font-weight:550;color:var(--sub);background:#f4f7f8}
+#duet th,#duet td{padding:6px 9px;border-bottom:1px solid var(--line)}
+#duet td:first-child,#duet th:first-child{text-align:left}
+#duet tr.selected{background:var(--wash);color:var(--teal);font-weight:650}
+#duet .duet-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+#duet-consent .duet-row{margin-bottom:6px}
+#duet label{font-size:13px;display:flex;align-items:center;gap:5px;cursor:pointer}
+#duet select{font:inherit;color:inherit;background:white;padding:5px;border:1px solid #bacccf;border-radius:6px}
+#duet-groups{margin-top:8px}
+#duet-groups>div{display:flex;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+#duet-groups label{flex-shrink:0;margin-left:8px}
+#duet input{width:17px;height:17px;margin:0;accent-color:var(--teal)}
+#duet summary{font-size:13px;color:var(--teal);cursor:pointer;font-weight:550}
+#duet-groups p,#duet-diff{margin-top:6px;background:#f4f7f8;padding:10px;border-radius:6px;white-space:pre-wrap}
+#duet-log{margin:0;padding:0;list-style:none}
+#duet-log li{padding:7px 10px;margin-top:5px;border-left:3px solid #53a59e;background:#f4f9f8;font-size:13px}
+#duet-image{display:block;width:100%;max-height:46vh;object-fit:contain;border:1px solid var(--line);margin:6px 0 10px}
+#duet-footer{border-top:1px solid var(--line);background:#fafcfc}
+#duet-status:not(:empty){margin-bottom:8px}
+#duet-accounts,#duet-toggle{color:var(--teal)}
+#duet-stop{color:#983f24;border:1px solid #dfb9aa}
+#duet .duet-primary{background:var(--teal);color:white;padding:10px 18px}
+#duet .duet-primary:disabled{background:#dce6e6;color:#617576}
+#duet .duet-primary:enabled:hover{background:#005952}
+@media(max-width:540px){
+ #duet .dialog-head,#duet-body,#duet-footer{padding:12px 14px}
+ #duet td,#duet th{padding:6px 3px;font-size:12px}
+ #duet h2{font-size:16px}
+ #duet button{font-size:13px;padding:6px}
+}

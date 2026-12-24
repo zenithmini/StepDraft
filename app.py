@@ -4,6 +4,7 @@ from base64 import b64encode
 from collections import Counter
 from cad_runtime import cad_python
 import learning
+from layout_choices import STRATEGIES, grades
 import libredwg_tools
 import references
 import secrets
@@ -37,6 +38,9 @@ def results(folder):
     data["frame"] = meta.get("frame","standard")
     data["dimension_plan"] = meta.get("dimension_plan", [])
     data["layers"] = meta.get("layers", {})
+    data["layout"] = meta.get("layout", "BASE")
+    data["layout_options"] = meta.get("layout_options", {})
+    data["grades"] = grades(data["layout_options"])
     data["style"] = meta.get("dimension_style", learning.DEFAULT)
     data["bore_types"] = dict(Counter(h["kind"] for h in meta.get("holes", [])))
     data["preview"] = data_url(info.with_suffix(".svg"))
@@ -45,7 +49,7 @@ def results(folder):
     return data
 
 
-def process(payload, filename, orientation, frame="standard", template=None):
+def process(payload, filename, orientation, frame="standard", template=None, *, layout="BASE"):
     with tempfile.TemporaryDirectory(prefix="stepdraft-") as tmp:
         folder = Path(tmp)
         source = folder / "part.step"
@@ -63,7 +67,7 @@ def process(payload, filename, orientation, frame="standard", template=None):
             if key in os.environ:
                 env[key] = os.environ[key]
         result = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"convert.py"),"--job",
-                                 "--orientation",orientation,"--frame",frame,str(source)],
+                                 "--orientation",orientation,"--frame",frame,"--layout",layout,str(source)],
                                 cwd=folder,env=env,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         if result.returncode:
             details = folder/"error.txt"
@@ -79,12 +83,15 @@ def framed_drawing(query, payload):
     mode = args.get("mode", [""])[0]
     size = args.get("size", [""])[0]
     orientation = args.get("orientation", ["auto"])[0]
-    if (mode not in ("none", "dwg", "dxf") or orientation not in ("auto", "original")
+    layout = args.get("layout", ["BASE"])[0]
+    if layout not in ("BASE", *STRATEGIES):
+        raise ValueError("不支援的排版方案。")
+    if (mode not in ("standard", "none", "dwg", "dxf") or orientation not in ("auto", "original")
             or not size.isdecimal() or len(size) > 9 or int(size) > MAX_BYTES):
         raise ValueError("請檢查圖框選項與零件大小。")
     size = int(size)
     part, template = payload[:size], payload[size:]
-    if not 0 < len(template) <= MAX_BYTES or (mode == "none" and template != b"-"):
+    if not 0 < len(template) <= MAX_BYTES or (mode in ("none", "standard") and template != b"-"):
         raise ValueError("圖框檔案大小或格式不符。")
     if size:
         name = args.get("name", [""])[0].replace(chr(92), "/").split("/")[-1]
@@ -94,6 +101,8 @@ def framed_drawing(query, payload):
     else:
         source = ROOT / "examples" / "MP-120.step"
         name, part, orientation = source.name, source.read_bytes(), "auto"
+    if layout != "BASE":
+        return process(part, name, orientation, mode, template, layout=layout)
     return process(part, name, orientation, mode, template)
 
 
@@ -130,7 +139,7 @@ class Service(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route in ("/","/index.html"):
             return self.respond((ROOT/"index.html").read_bytes(),mime="text/html; charset=utf-8")
-        if route in ("/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
+        if route in ("/duet.js", "/duet.css", "/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
         if route == "/api/frame-example.dxf":
@@ -177,7 +186,7 @@ class Service(BaseHTTPRequestHandler):
                 self.headers.get("X-PDM-Session", "").encode(), portal.session.encode()):
             return self.respond({"error":"此分頁未連接本機工作階段，請使用終端機顯示的完整網址。"},403)
         action = url.path.removeprefix("/ai/")
-        if action in ("review", "review/preview") or action.startswith("auth/"):
+        if action in ("review", "review/preview") or action.startswith(("auth/", "duet/")):
             if not portal or not portal.session:
                 return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
             if url.query or self.headers.get_content_type() != "application/json":
@@ -228,6 +237,8 @@ class Service(BaseHTTPRequestHandler):
                 data = json.loads(payload)
             if not isinstance(data,dict):
                 return self.respond({"error":"無效的參數。"},400)
+            if action.startswith("duet/"):
+                return self.respond(self.server.review.duet(action.removeprefix("duet/"), data))
             if action.startswith("auth/"):
                 return self.respond(self.server.review.auth(action.removeprefix("auth/"), data))
             if action == "standards" and portal:

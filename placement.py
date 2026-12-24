@@ -1,6 +1,7 @@
 """Dimension selection and constrained paper-space layout for orthographic views."""
 from collections import defaultdict
 
+import layout_choices
 from dimensioning import AXES, SIDES, Neighbors, candidates
 
 
@@ -41,6 +42,7 @@ class Layout:
             x, y, w, h = sheet.views["front"]
             self.blocked.extend([(x-3, y+h+7, x+w+4, y+h+19), (x+w+5, y-2, x+w+20, y+h+2)])
         self.lines = []
+        self.placed = []
         self.chains = defaultdict(lambda: defaultdict(set))
         self.log = data["dimension_plan"] = []
         self.model = Neighbors(data.pop("_training", []))
@@ -113,7 +115,7 @@ class Layout:
             # Never silently drop an overall dimension. Use the established view lane.
             result = self.proposal(c, default_side, default_gap, pattern)
             self.data["warnings"].append(c["label"]+" 的標註空間有限，請複核。")
-        self.sheet.dim(*result["points"], result["base"], bool(i), pattern)
+        self.placed.append((c, entry, pattern, result))
         self.lines.extend(result["lines"])
         self.labels.append(result["bounds"])
         graph[c["a"]].add(c["b"])
@@ -153,3 +155,4 @@ class Layout:
             self.place(c, prediction, "(<>)", "right" if c["i"] else "bottom", 13)
         if any(not r["placed"] and "空間不足" in r["reason"] for r in self.log):
             self.data["warnings"].append("部分參考尺寸無足夠空間，請核對標註決策與孔表。")
+        layout_choices.render(self)

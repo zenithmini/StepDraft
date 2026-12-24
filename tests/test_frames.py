@@ -87,3 +87,38 @@ class LocalFrames(TestCase):
             reports.append((result["holes"],result["dimension_plan"]))
         self.assertEqual(reports[0],reports[1])
         self.assertEqual(reports[1],reports[2])
+
+    def test_relayout_changes_offsets_only_and_keeps_the_review_frame(self):
+        sample = ROOT / "examples" / "MP-120.step"
+        layouts, reports = [], []
+        for layout in ("BASE", "LINES"):
+            folder = self.root / layout
+            report = convert(sample, folder, dwg=False, frame=self.path, layout=layout)
+            result = app.results(folder)
+            self.assertIn("LINES", result["grades"])
+            self.assertEqual(result["layout"], layout)
+            self.assertEqual(report["drawing_status"], "REVIEW")
+            self.assertEqual(report["frame"], "custom")
+            doc = ezdxf.readfile(folder / "MP-120.dxf")
+            self.assertFalse(doc.audit().errors)
+            m = doc.modelspace()
+            self.assertIn("REVIEW", [t.dxf.text for t in m.query('TEXT[layer=="FRAME"]')])
+            dims = list(m.query("DIMENSION"))
+            self.assertEqual([round(d.get_measurement(),4) for d in dims], [120,80,16,96,12,56,12,8])
+            layouts.append([d.dxf.defpoint for d in dims])
+            reports.append((report["holes"], report["layers"], report["layout_options"],
+                            [(d.dxf.text, d.dxf.defpoint2, d.dxf.defpoint3) for d in dims[:7]]))
+        self.assertEqual(reports[0], reports[1])
+        self.assertNotEqual(layouts[0], layouts[1])
+        metrics = reports[0][2]
+        self.assertLess(metrics["LINES"]["length"], metrics["BASE"]["length"])
+        self.assertGreaterEqual(metrics["LINES"]["space"], metrics["BASE"]["space"])
+        self.assertLessEqual(metrics["LINES"]["crossings"], metrics["BASE"]["crossings"])
+
+    def test_only_supported_layout_codes_can_reach_the_worker(self):
+        with patch.object(app,"process") as process:
+            with self.assertRaises(ValueError):
+                app.framed_drawing("mode=standard&size=0&layout=unknown", b"-")
+            process.assert_not_called()
+            app.framed_drawing("mode=standard&size=0&layout=SPACE", b"-")
+            self.assertEqual(process.call_args.kwargs, {"layout":"SPACE"})
