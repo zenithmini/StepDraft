@@ -3,6 +3,7 @@ import argparse
 from base64 import b64encode
 from collections import Counter
 from cad_runtime import cad_python
+from machining import session as shop
 import learning
 from layout_choices import STRATEGIES, grades
 import libredwg_tools
@@ -35,6 +36,8 @@ def results(folder):
     info = next(folder.glob("*.json"))
     meta = json.loads(info.read_text(encoding="utf-8"))
     data = {k:meta[k] for k in ("name","size","hole_count","warnings","family","score")}
+    if "machining" in meta:
+        data["machining"] = meta["machining"]
     data["frame"] = meta.get("frame","standard")
     data["dimension_plan"] = meta.get("dimension_plan", [])
     data["layers"] = meta.get("layers", {})
@@ -49,7 +52,7 @@ def results(folder):
     return data
 
 
-def process(payload, filename, orientation, frame="standard", template=None, *, layout="BASE"):
+def process(payload, filename, orientation, frame="standard", template=None, *, layout="BASE", review=""):
     with tempfile.TemporaryDirectory(prefix="stepdraft-") as tmp:
         folder = Path(tmp)
         source = folder / "part.step"
@@ -66,7 +69,8 @@ def process(payload, filename, orientation, frame="standard", template=None, *, 
         for key in ("LIBREDWG_BIN", "_STEPDRAFT_DWG_FAILED", "MKL_NUM_THREADS"):
             if key in os.environ:
                 env[key] = os.environ[key]
-        result = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"convert.py"),"--job",
+        flags = {"": [], "part": ["--machining"], "demo": ["--machining-demo"]}[review]
+        result = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"convert.py"),"--job", *flags,
                                  "--orientation",orientation,"--frame",frame,"--layout",layout,str(source)],
                                 cwd=folder,env=env,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         if result.returncode:
@@ -74,7 +78,10 @@ def process(payload, filename, orientation, frame="standard", template=None, *, 
             if details.is_file():
                 raise ValueError(details.read_text(encoding="utf-8")[:240])
             raise ValueError("模型處理失敗。請確認為單一有效實體，或簡化複雜曲面後再試。")
-        return results(folder/"result")
+        data = results(folder/"result")
+        if review:
+            data["_review"] = json.loads((folder/"review.json").read_text(encoding="utf-8"))
+        return data
 
 
 def framed_drawing(query, payload):
@@ -101,6 +108,11 @@ def framed_drawing(query, payload):
     else:
         source = ROOT / "examples" / "MP-120.step"
         name, part, orientation = source.name, source.read_bytes(), "auto"
+    review = args.get("review", [""])[0]
+    if review:
+        if review not in ("part", "demo"):
+            raise ValueError("無效的加工審圖模式。")
+        return process(part, name, orientation, mode, template, layout=layout, review=review)
     if layout != "BASE":
         return process(part, name, orientation, mode, template, layout=layout)
     return process(part, name, orientation, mode, template)
@@ -142,6 +154,15 @@ class Service(BaseHTTPRequestHandler):
         if route in ("/duet.js", "/duet.css", "/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
+        if route.startswith("/machining/"):
+            # A fixed allowlist, no local directory browsing or user paths.
+            asset = route.removeprefix("/machining/")
+            if asset in ("workbench.js", "vendor.js", "scene.js", "panel.html", "style.css"):
+                mime = {".js":"text/javascript", ".html":"text/html", ".css":"text/css"}[Path(asset).suffix]
+                return self.respond((ROOT/"machining"/"ui"/asset).read_bytes(), mime=mime+"; charset=utf-8")
+            if asset in ("sample.step", "variant.step", "reference.pdf", "legend.csv"):
+                mime = {"reference.pdf":"application/pdf","legend.csv":"text/csv"}.get(asset,"application/octet-stream")
+                return self.respond((ROOT/"examples"/"machining"/asset).read_bytes(), mime=mime)
         if route == "/api/frame-example.dxf":
             if not CAPACITY.acquire(blocking=False):
                 return self.respond({"error":"正在出圖，請稍後重試。"},503)
@@ -191,11 +212,18 @@ class Service(BaseHTTPRequestHandler):
                 return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
             if url.query or self.headers.get_content_type() != "application/json":
                 return self.respond({"error":"無效的帳號操作。"},400)
-        if action == "frame" and (not portal or not portal.session):
+        if (action == "frame" or action.startswith("machining/")) and (not portal or not portal.session):
             return self.respond({"error":"請使用本機啟動網址。"},403)
         limit = MAX_BYTES if action == "reference" else 32_768
         if action == "frame":
             limit = 2 * MAX_BYTES
+        if action.startswith("machining/"):
+            if action == "machining/reference":
+                limit = shop.LIMIT
+            elif action in ("machining/state", "machining/update") and self.headers.get_content_type() == "application/json":
+                limit = 4 * 1024 * 1024
+            else:
+                return self.respond({"error":"無效的工法操作。"},400)
         if action in ("pdm/approve", "folder/approve"):
             # A review can include hundreds of dimension and datum decisions.
             limit = 256 * 1024
@@ -214,11 +242,21 @@ class Service(BaseHTTPRequestHandler):
             payload = self.rfile.read(int(length))
             if len(payload)!=int(length):
                 return self.respond({"error":"未讀到完整資料。"},400)
+            if action.startswith("machining/"):
+                if not CAPACITY.acquire(blocking=False):
+                    return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
+                try:
+                    operation = action.removeprefix("machining/")
+                    return self.respond(shop.handle(self.server, operation, url.query, payload))
+                except subprocess.TimeoutExpired:
+                    return self.respond({"error":"參考圖處理逾時，請簡化後重試。"},408)
+                finally:
+                    CAPACITY.release()
             if action == "frame":
                 if not CAPACITY.acquire(blocking=False):
                     return self.respond({"error":"正在出圖，請稍後重試。"},503)
                 try:
-                    return self.respond(framed_drawing(url.query, payload))
+                    return self.respond(shop.register(self.server, framed_drawing(url.query, payload)))
                 except subprocess.TimeoutExpired:
                     return self.respond({"error":"處理逾時，請簡化零件或圖框。"},408)
                 finally:

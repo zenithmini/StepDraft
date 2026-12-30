@@ -1,0 +1,6 @@
+kind,color,process,note
+plane,#F18B36,grind,核對研磨餘量、粗糙度與平面度
+plane,#129589,mill,核對槽深與內角刀具半徑
+hole,#129589,mill,核對孔徑與槽底的有效孔長
+hole,#2476D5,drill,通孔檢查出口毛刺，盲孔確認底形
+hole,#8253C8,ream,核對配合公差與有效鉸深

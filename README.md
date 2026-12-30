@@ -21,6 +21,45 @@ StepDraft 讀取單一實體的 STEP 或 STP，在本機計算第三角法三視
 
 先核對隨附的 [MP-120](examples/MP-120/MP-120.pdf) 是否為 120 × 80 × 16 mm、7 個孔位。下載後請保留原始 STEP 及複核所需的圖面，按 Ctrl+C 停止本機服務。公司若限制未簽署腳本，請由資訊人員檢查來源與部署。
 
+## 3D 工法審圖與色碼學習
+
+按左側 **彩色範例** 可直接檢查一件 120 × 80 × 18 mm 練習板。切換「原面色」與「工法色」，點模型或清單的孔、平面或曲面，查看幾何資料、工法依據與檢查項目。篩選「研磨」會選到橘色上平面 F01。範例的 7 個孔段與 21 個面中，9 項有示範工法，19 項仍待確認。示範模式唯讀，內建圖例只適用於這件練習板。
+
+![3D 工法審圖顯示 F01 研磨前後檢查項目，以及 3D 編號與加工圖孔號對照](docs/machining.png)
+
+### 用一張圖教會下一件
+
+1. 在主畫面匯入 [sample.step](examples/machining/sample.step)，按 **3D 工法審圖**。自己匯入的檔案會使用本機規則。建議從 CAD 匯出保留逐面顏色的單一實體 STEP，最多 5,000 個面。
+2. 按 **色碼學習 → 匯入參考檔**，選擇同一版次的 [教學 PDF](examples/machining/reference.pdf) 或 [圖例 CSV](examples/machining/legend.csv)。核對 5 條候選規則、出處和符合項數，勾選適用項目後按「確認加入規則庫」。用自己的公司資料時，請分開管理不同客戶的色碼。
+3. 點選 F01，按 **編輯標註** 修改本件注意事項。預設只套用到內容相同的 STEP。若要沿用至其他零件，另勾選「加入規則庫」。可用「還原判斷」取消本件標註，或到「色碼學習」匯出及移除共用規則。
+4. 按 **更新加工圖**，下載 PDF 或 ZIP。再載入 [variant.step](examples/machining/variant.step) 核對 140 × 90 × 20 mm 新件。工法按特徵種類和獨立面色的 sRGB 值精確比對，幾何尺寸由新 STEP 重新計算。核准資料保存在 StepDraft 的本機 SQLite 資料庫，可用 `STEPDRAFT_DATA` 指定獨立目錄。
+
+**參考圖格式**　每檔上限 16 MiB。支援文字型 PDF（最多 40 頁）、DXF、安裝 LibreDWG 後的 DWG 及 UTF-8 CSV。可辨識「平面 #F18B36 研磨」、「孔 #2476D5 鑽孔」、文字左側的單一 PDF 色塊或 DXF 文字真彩色。「X13 Y13 Ø9 鑽孔」可配對原座標下唯一吻合的 Z 向孔。掃描影像和無法唯一對應的標註需人工處理。
+
+**出圖與座標**　開啟 3D 審圖會勾選「PDF 附工法明細」。取消勾選可恢復一般出圖。分層 PDF 後附兩個方向的彩色等角圖、孔段與加工面明細。ZIP 另含 `*.machining.csv` 和 JSON 工法資料。DXF 的 `STEPDRAFT_MACHINING` 字典記錄特徵，孔號的 XDATA 可查對應孔段。DWG 仍使用原本驗證過的製圖流程，不含這份額外字典。
+
+- 3D 編號及工法明細使用 STEP 原座標（mm）。加工圖孔表使用選向後的外形最小點當原點。請按「圖面孔號」核對，例如範例的 3D H02 對應圖面 H03。階級孔可有多個孔段共用同一圖面孔號。未配對欄位留白。
+- 盲孔長度只計圓柱段，須再確認鑽尖、孔底與剩餘壁厚。整件同色、缺色、色碼衝突及未知工法都保留為「待確認」。研磨面需核對基準、餘量、熱處理順序、粗糙度和形位公差。請以核准圖面及製程規範作為投產依據。
+
+### 命令列批次處理
+
+使用已安裝 CAD 套件的 Python，在專案根目錄執行。第一行套用本機規則出圖，第二行只整理候選規則。
+
+```sh
+python convert.py --machining --use-library examples/machining/sample.step --out drawings
+python machining_batch.py --reference examples/machining/sample.step examples/machining/reference.pdf --out review
+```
+
+可重複指定 `--reference`。核對 `review/candidates.csv`，只將核准列的 `approved` 從 `no` 改為 `yes`，再執行下列命令。
+
+```sh
+python machining_batch.py --rules review/candidates.csv --draw examples/machining/sample.step examples/machining/variant.step --out drawings
+```
+
+批次工具每件各存一個資料夾，重名會自動編號，輸出 DXF、分層 PDF、SVG、CSV、JSON 和 ZIP。指定 `--rules` 時只使用該 CSV，不寫入本機庫。省略時使用本機工法和本件標註。`--use-library` 另行啟用原有的尺寸樣式及標註學習。
+
+前端依賴已隨專案提供，審圖時無須連線至 CDN。開發者若要重建，可在 `machining/ui` 執行 `npm ci` 和 `npm run build`。[Three.js](machining/ui/licenses/three.txt) 與 [Lucide](machining/ui/licenses/lucide.txt) 的授權聲明隨附於專案。
+
 ## 直接匯入 DWG 或 DXF 參考圖
 
 1. 等待 MP-120 範例出圖完成，把 [MP-120.dwg](examples/MP-120/MP-120.dwg) 拖到網頁，或按「選擇或拖曳 DWG / DXF 參考圖」。也可從「製圖學習 → 參考圖與樣式」選檔。

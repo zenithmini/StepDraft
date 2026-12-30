@@ -245,6 +245,21 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   #frame-select {margin:0}
 }
 #frame-example {color:var(--teal);font-size:12px;padding:0;text-decoration:underline;text-underline-offset:3px}
+
+/* The editor lives in a shadow root, keeping the original sheet styles intact. */
+#machining-view {width:100vw;max-width:none;height:100dvh;max-height:none;
+  border-radius:0;margin:0;padding:0;overscroll-behavior:contain}
+#machining-bar {display:flex;gap:9px;align-items:center;grid-column:1/-1;margin-top:10px}
+#machining-open {background:var(--teal);color:#fff;flex:1;min-width:0;font-size:13px;min-height:36px}
+#machining-open:disabled {opacity:.52}
+#machining-demo {font-size:12px;padding:7px 6px;color:var(--teal);border:1px solid #b5d9d4}
+#machining-option {display:flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);
+ grid-column:1/-1;margin:7px 0 12px;cursor:pointer}
+#machining-option input {margin:0;accent-color:var(--teal)}
+#machining-stats {display:flex;flex-wrap:wrap;gap:5px 12px;margin:8px 0;padding:9px 10px;border-radius:7px;
+  color:var(--teal);background:var(--wash);font-size:12px}
+#machining-stats span {width:100%;color:var(--sub)}
+@media(max-width:800px){#machining-bar,#machining-option{margin:0}}
 </style>
 <link rel="stylesheet" href="/teach.css">
 <link rel="stylesheet" href="/pdm.css">
@@ -307,6 +322,11 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
         <span class="drop-main"><span class="truncate" id="drop-title">選擇或拖曳 STEP 檔</span></span>
         <small id="drop-hint">.step / .stp　單一實體　上限 40 MB</small>
       </button>
+      <div id="machining-bar">
+        <button id="machining-open" disabled aria-haspopup="dialog" aria-controls="machining-view"><svg aria-hidden="true"><use href="#i-cube"/></svg>3D 工法審圖</button>
+        <button id="machining-demo" title="載入內建彩色練習件，唯讀">彩色範例</button>
+      </div>
+      <label id="machining-option"><input id="machining-on" type="checkbox">PDF 附工法明細，ZIP 含面色與孔號對照</label>
       <p class="segment-label" id="orientation-label">出圖方向</p>
       <div class="segments" role="radiogroup" aria-label="出圖方向">
         <label><input type="radio" class="visually-hidden" name="orientation" value="auto" checked><span><svg aria-hidden="true"><use href="#i-auto"/></svg>自動選向</span></label>
@@ -340,6 +360,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
           <dd><span><b>X</b><strong id="x"></strong></span><span><b>Y</b><strong id="y"></strong></span><span><b>Z</b><strong id="z"></strong></span></dd>
         </div>
       </dl>
+      <div id="machining-stats" hidden></div>
       <div id="duet-tools">
         <button id="duet-open" aria-haspopup="dialog" aria-controls="duet">Grok 繪圖 · GPT 審圖 <span aria-hidden="true">→</span></button>
         <button id="duet-revert" hidden>還原原圖</button>
@@ -398,6 +419,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   </article>
 </main>
 <div id="overlay" hidden></div>
+<dialog id="machining-view" aria-label="3D 工法審圖"><div></div></dialog>
 <dialog id="duet" aria-labelledby="duet-title">
   <div class="dialog-head">
     <h2 id="duet-title">Grok 繪圖 · GPT 審圖</h2>
@@ -471,6 +493,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <dt>混合式 AI</dt><dd>STEP 幾何、2D 尺寸對應、標註取捨與圖框都在本機處理。製圖學習只送出逐次確認的通用問題。「Grok 繪圖 · GPT 審圖」須另行核准每一步可能送出的方案比較與固定意見，本機驗證草稿後由您決定是否採用。登入、登出和檢查帳號不會送出製圖資料。連線測試另行確認後只送出「請只回覆 OK。」。</dd>
     <dt>保護公司資料</dt><dd>請將程式、圖檔、學習庫與下載目錄放在未同步到雲端的本機位置，停用會讀取網頁的外掛。從 CP-PDM 下載的資料只供本機比對與出圖。學習庫和匯出檔會包含公司資料，請依內規保管。</dd>
     <dt>匯入零件</dt><dd>選擇或拖入一個 STEP 或 STP 檔，限單一實體、40 MB 以內。組立件請先另存個別零件。</dd>
+    <dt>3D 工法審圖</dt><dd>點「彩色範例」檢視孔段與研磨面。匯入自己的 STEP 後，按「3D 工法審圖 → 色碼學習」選取文字型 PDF、DXF、DWG 或 CSV，逐項核對再加入規則庫。單件可用「編輯標註」修正。請依「圖面孔號」核對加工圖，3D 座標保留 STEP 原點。返回後下載含工法明細的 PDF 或 ZIP。</dd>
     <dt>選擇方向</dt><dd>「自動選向」會依模型特徵安排視圖。「原始軸向」保留 STEP 的 XYZ 方向。兩者都以出圖後 XYZ 最小值作為孔表原點。匯入後切換方向會重新出圖，範例維持預設方向。</dd>
     <dt>檢查圖面</dt><dd>用滾輪或雙指縮放，拖曳移動畫面。點選圖面後也能用 +、− 和方向鍵操作，按 0 顯示全圖，按 Esc 退出展開模式。</dd>
     <dt>讀取 JIS 標註</dt><dd>4×⌀9 表示四個直徑 9 mm 的孔。2×⌀6 ↧10 表示兩個直徑 6 mm、深 10 mm 的盲孔。⌴ 表示平底沉孔，括號中的值為參考尺寸。請核對孔表及模型。</dd>
@@ -736,7 +759,65 @@ function clearLayers() {
   $('layer-list').replaceChildren();
 }
 
-let current=null, request;
+let current=null, request, activeSheet=null, colorDemo=null;
+function showMachining(data) {
+  activeSheet=data;
+  const review=data.machining;
+  const stats=$('machining-stats');
+  stats.hidden=!review;
+  if(!review)return;
+  const counts=review.counts;
+  stats.textContent='研磨 '+(counts.grind||0)+' 項　待確認 '+(counts.unknown||0)+' 項';
+  const note=document.createElement('span');
+  note.textContent=review.demo?'內建圖例 · 練習件，請勿投產':'工法與 STEP 原座標請見 PDF 附頁';
+  stats.append(note);
+}
+function reviewMode(file) {
+  if(!$('machining-on').checked)return '';
+  return file && file===colorDemo?'demo':'part';
+}
+function sessionReady(){
+  if(window.pdmSession)return true;
+  $('file-notice').textContent='請從啟動程式顯示的完整本機網址進入，才能開啟工法審圖。';
+  return false;
+}
+async function inspectMachining(){
+  if(!sessionReady())return;
+  if(!activeSheet?.machining){
+    $('machining-on').checked=true;
+    await convert(current,activeSheet?.layout || 'BASE');
+    if(!activeSheet?.machining)return;
+  }
+  const drawing=activeSheet;
+  $('machining-open').disabled=true;
+  try {
+    const editor=await import('/machining/workbench.js');
+    if(drawing!==activeSheet)return;
+    const dirty=await editor.openReview(drawing);
+    if(dirty && drawing===activeSheet)await convert(current,drawing.layout || 'BASE');
+  } catch(error) {
+    if($('machining-view').open)$('machining-view').close();
+    $('file-notice').textContent=error.message || '無法載入工法審圖。';
+  } finally {
+    $('machining-open').disabled=!activeSheet;
+  }
+}
+$('machining-open').onclick=inspectMachining;
+$('machining-on').onchange=()=>{
+  if(!sessionReady()) { $('machining-on').checked=false;return; }
+  convert(current,activeSheet?.layout || 'BASE');
+};
+$('machining-demo').onclick=async()=>{
+  if(!sessionReady())return;
+  try{
+    const res=await fetch('/machining/sample.step',{mode:'same-origin',redirect:'error'});
+    if(!res.ok)throw Error();
+    colorDemo=new File([await res.blob()],'sample.step');
+    $('machining-on').checked=true;
+    await convert(colorDemo);
+    if(current===colorDemo && activeSheet?.machining)await inspectMachining();
+  }catch{ $('file-notice').textContent='無法讀取彩色練習件，請檢查範例資料。'; }
+};
 function downloads(data) {
   const name = data.name.replace(/\.(step|stp)$/i,'').replace(/[\\/:*?"<>|]/g,'_') || 'drawing';
   const base = data.layout && data.layout!=='BASE' ? name+'-REVIEW' : name;
@@ -757,6 +838,7 @@ function downloads(data) {
 }
 function filename(name) { $('filename').textContent=name; $('filename').title=name; }
 function display(data) {
+  showMachining(data);
   teaching.loaded(data);
   loadLayers(data.preview, data.layers);
   filename(data.name);
@@ -779,6 +861,8 @@ function display(data) {
   fit();
 }
 function loading(file) {
+  activeSheet=null;
+  $('machining-open').disabled=true;
   duet.reset();
   teaching.clear();
   $('file-notice').textContent='';
@@ -813,6 +897,9 @@ function problem(message, invalid) {
 }
 const frameMenu=$('frame-menu'), frames=[];
 function frameControls(working) {
+  $('machining-open').disabled=working || !activeSheet;
+  $('machining-on').disabled=working;
+  $('machining-demo').disabled=working;
   $('frame-example').disabled=frameMenu.disabled=$('frame-add').disabled=$('frame-clear').disabled=working;
 }
 $('frame-example').onclick=async()=>{
@@ -863,12 +950,12 @@ function frameJob(file,orientation,layout) {
   const template=frames[frameMenu.value];
   if(!template && !['none','standard'].includes(frameMenu.value))return null;
   const mode=template?template.name.slice(-3).toLowerCase():frameMenu.value;
-  const url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode,layout});
+  const url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode,layout,review:reviewMode(file)});
   const headers={'X-StepDraft':'local','X-PDM-Session':window.pdmSession||''};
   const body=new Blob([file||'',template||'-'],{type:'application/octet-stream'});
   return {url,options:{method:'POST',headers,body}};
 }
-async function convert(file) {
+async function convert(file,layout="BASE") {
   request?.abort();
   const controller = new AbortController();
   request = controller;
@@ -880,8 +967,8 @@ async function convert(file) {
   const orientation = document.querySelector('input[name="orientation"]:checked').value;
   let url = file ? '/api/convert?'+new URLSearchParams({name:file.name,orientation}) : '/api/sample';
   const options={signal:controller.signal,mode:'same-origin',redirect:'error',method:file?'POST':'GET',body:file||undefined};
-  if(frameMenu.value!=='standard'){
-    const job=frameJob(file,orientation,'BASE');
+  if(frameMenu.value!=='standard'||reviewMode(file)||layout!=='BASE'){
+    const job=frameJob(file,orientation,layout);
     if(!job)return problem('請重新選擇圖框。');
     url=job.url;
     Object.assign(options,job.options);
@@ -909,6 +996,7 @@ $('input').onchange = e=>{
   e.target.value='';
 };
 $('sample').onclick = ()=>{
+  $('machining-on').checked=false;
   document.querySelector('input[value="auto"]').checked=true;
   convert(null);
 };

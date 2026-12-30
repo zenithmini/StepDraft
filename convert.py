@@ -22,11 +22,17 @@ def _reserved(filename):
     return PureWindowsPath(filename).is_reserved()
 
 
-def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False, frame="standard", layout="BASE"):
+def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False, frame="standard", layout="BASE",
+            machining=False, machining_rules=None, review_ui=None):
     """Write all outputs to a new folder. No existing drawings are overwritten."""
     source, folder = Path(source), Path(folder)
     name = name or source.name
-    shape, report = analyze(read_solid(source), orientation)
+    if machining:
+        from machining.geometry import analyze_solid
+        original, raw = analyze_solid(source)
+    else:
+        original = read_solid(source)
+    shape, report = analyze(original, orientation)
     report["name"] = name
     report["_layout"] = layout
     if use_library:
@@ -53,6 +59,9 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
             report["dwg_verified"] = export_dwg(dxf) is not None
         except RuntimeError as exc:
             report["warnings"].insert(0, str(exc)+" 已保留 DXF。")
+    if machining:
+        from machining.integration import attach
+        attach(source, raw, report, dxf, mode=machining, ui_path=review_ui, rules=machining_rules)
     fields = ["id","axis","side","u","v","diameter","kind","depth","low","high"]
     with dxf.with_suffix(".csv").open("w",encoding="utf-8-sig",newline="") as f:
         out = csv.writer(f)
@@ -77,14 +86,19 @@ def main():
     parser.add_argument("--use-library",action="store_true",help="套用本機核准的同類尺寸樣式")
     parser.add_argument("--frame",default="standard",help="standard、none 或空白 A3 圖框的 DWG / DXF 路徑")
     parser.add_argument("--layout", choices=("BASE", *STRATEGIES), default="BASE", help=argparse.SUPPRESS)
+    parser.add_argument("--machining", action="store_true", help="附上原始面色、工法明細及 3D 對照，讀取本機已核准色碼")
+    parser.add_argument("--machining-demo", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--job",action="store_true",help=argparse.SUPPRESS)
     args = parser.parse_args()
+    machining = "demo" if args.machining_demo else args.machining
     if args.job:
         # Private web worker. Source file names are never used as paths.
         folder = args.source[0].parent
         name = (folder/"name.txt").read_text(encoding="utf-8")
         try:
-            convert(args.source[0],folder/"result",args.orientation,name=name,use_library=True,frame=args.frame,layout=args.layout)
+            convert(args.source[0],folder/"result",args.orientation,name=name,use_library=True,
+                    frame=args.frame, layout=args.layout, machining=machining,
+                    review_ui=folder/"review.json" if machining else None)
         except ValueError as e:
             (folder/"error.txt").write_text(str(e),encoding="utf-8")
             return 1
@@ -97,7 +111,7 @@ def main():
             version += 1
             path = args.out / (source.stem + f"_{version}")
         try:
-            report = convert(source,path,args.orientation,dwg=not args.no_dwg, use_library=args.use_library,frame=args.frame,layout=args.layout)
+            report = convert(source,path,args.orientation,dwg=not args.no_dwg, use_library=args.use_library,frame=args.frame,layout=args.layout,machining=machining)
         except Exception as exc:
             failed = True
             print(f"{source}  轉換失敗，{exc}",file=sys.stderr)

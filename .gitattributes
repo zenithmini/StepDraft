@@ -13,3 +13,6 @@
 /examples/** -text
 # Generated exchange formats retain CAD whitespace exactly.
 /examples/** -whitespace
+
+# Generated dependency bundle contains upstream WebGL shader literals.
+/machining/ui/vendor.js -whitespace linguist-generated=true

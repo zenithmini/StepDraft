@@ -94,3 +94,15 @@ backup*/
 
 .tmpcache/
 .temp/
+
+# Third synthetic fixture for the color review and its paired instructions
+!/examples/machining/
+!/examples/machining/sample.step
+!/examples/machining/variant.step
+!/examples/machining/reference.pdf
+!/examples/machining/legend.csv
+!/examples/machining/generate.py
+!/examples/machining/reference.py
+/machining/ui/node_modules/
+!/machining/ui/package.json
+!/machining/ui/package-lock.json

@@ -1,0 +1,91 @@
+<div id="app">
+  <header>
+    <button id="backTo2d" class="quiet">
+      <span data-icon="arrow-left"></span>圖面
+    </button>
+    <div class="brand">3D 工法審圖</div>
+    <div class="file">
+      <span data-icon="file-box"></span><b id="fileName"></b
+      ><span class="pill" id="mode"></span>
+    </div>
+    <div class="header-actions">
+      <button id="rules"><span data-icon="book-open"></span>色碼學習</button>
+      <button id="export"><span data-icon="download"></span>明細 CSV</button>
+      <button id="finish" class="primary">
+        <span data-icon="panels-top-left"></span
+        ><span id="finishText">返回加工圖</span>
+      </button>
+    </div>
+  </header>
+  <main>
+    <section id="viewer">
+      <div id="viewport">
+        <div id="scene"></div>
+        <svg id="leaders"></svg>
+        <div id="pins"></div>
+      </div>
+      <div class="left-tools group" id="views">
+        <button class="on" data-view="iso" title="等角視圖">
+          <span data-icon="box"></span>等角</button
+        ><button data-view="top">俯視</button
+        ><button data-view="front">前視</button
+        ><button data-view="right">右視</button>
+      </div>
+      <div class="right-tools" id="coordinate">STEP 原座標 · mm</div>
+      <div class="cam-tools group">
+        <button id="fit" title="置中並符合視窗" aria-label="置中並符合視窗">
+          <span data-icon="scan"></span>
+        </button>
+        <button id="zoomIn" title="放大" aria-label="放大">
+          <span data-icon="plus"></span>
+        </button>
+        <button id="zoomOut" title="縮小" aria-label="縮小">
+          <span data-icon="minus"></span>
+        </button>
+        <button id="tags" title="顯示標註" aria-label="顯示標註" class="on">
+          <span data-icon="tags"></span>
+        </button>
+      </div>
+      <div class="foot">
+        <div class="group" id="colors">
+          <button class="on" data-color="process">
+            <span data-icon="layers"></span>工法色</button
+          ><button data-color="original">原面色</button>
+        </div>
+        <div id="legend"></div>
+      </div>
+      <div id="guidance">拖曳旋轉 · 滾輪縮放 · 右鍵平移</div>
+    </section>
+    <section id="inventory">
+      <div class="table-head">
+        <h2>特徵清單</h2>
+        <div id="filters"></div>
+        <div id="size"></div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>3D 編號</th>
+              <th>圖面孔號</th>
+              <th>特徵</th>
+              <th>工法</th>
+              <th>尺寸 <small>mm</small></th>
+              <th class="wide">中心 XYZ <small>mm</small></th>
+              <th>判斷依據</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <aside id="inspector"></aside>
+  </main>
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <div id="busy">
+    <div><span class="spinner"></span><b id="status">讀取 STEP 模型…</b></div>
+  </div>
+
+  <input type="file" id="reference" accept=".pdf,.dxf,.dwg,.csv" hidden />
+</div>
