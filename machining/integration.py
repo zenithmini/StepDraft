@@ -14,7 +14,7 @@ from .learning import classify, sheet_csv
 EXAMPLES = Path(__file__).resolve().parents[1] / 'examples' / 'machining'
 
 
-def attach(source, raw, report, dxf, *, mode, ui_path=None, rules=None):
+def prepare(source, raw, report, *, mode, ui_path=None, rules=None):
     """Use source coordinates for review and link them to normalized drawing IDs."""
     demo = mode == 'demo'
     key = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -36,10 +36,14 @@ def attach(source, raw, report, dxf, *, mode, ui_path=None, rules=None):
         'features': data['features'], 'warnings': data['warnings'],
     }
     report['machining'] = review
-    append_review(dxf.with_suffix('.pdf'), data)
-    tag_dxf(dxf, data)
-    dxf.with_suffix('.machining.csv').write_bytes(sheet_csv(data))
     if ui_path:
         snapshot = dict(key=key, raw=raw, demo=demo, name=report['name'], revision=state['revision'])
         ui_path.write_text(json.dumps(snapshot, ensure_ascii=False, allow_nan=False, separators=(',', ':')),
                            encoding='utf-8')
+    return data
+
+
+def attach(dxf, data):
+    append_review(dxf.with_suffix('.pdf'), data)
+    tag_dxf(dxf, data)
+    dxf.with_suffix('.machining.csv').write_bytes(sheet_csv(data))

@@ -137,7 +137,7 @@ class Accounts:
                         self._preferred = provider
                 del self._jobs[provider]
 
-    def review(self, provider, prompt):
+    def review(self, provider, prompt, *, images=()):
         """The caller holds request_lock. Block logout until this review finishes."""
         with self._lock:
             if (self._closed or provider in self._jobs or
@@ -145,18 +145,21 @@ class Accounts:
                 raise ValueError("請先確認登入狀態。")
             self._reviewing = provider
         try:
-            return self._request(provider, prompt, test=False)
+            return self._request(provider, prompt, test=False, images=images)
         finally:
             with self._lock:
                 self._reviewing = None
 
-    def _request(self, provider, prompt, *, test):
+    def _request(self, provider, prompt, *, test, images=()):
         state, message = _status(provider)
         try:
             if state != "signed_in":
                 raise ValueError("無法確認登入，未送出請求。請重新檢查帳號。")
             try:
-                answer = cli_review.ask(provider, prompt)
+                if images:
+                    answer = cli_review.ask(provider, prompt, images=images)
+                else:
+                    answer = cli_review.ask(provider, prompt)
                 if test and answer.strip().upper().rstrip(".。!") != "OK":
                     raise cli_review.CLIError("未收到預期的 OK 回覆。請確認官方工具版本與帳號授權。")
             except Exception as exc:

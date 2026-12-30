@@ -237,6 +237,18 @@ class AccountFlow(unittest.TestCase):
         self.ask.assert_called_once_with("grok", cloud.teaching_question("layout", "example"))
         self.assertEqual(self.idle()["methods"], [])
 
+    def test_only_forward_visual_data_to_confirmed_account(self):
+        self.states["codex"] = "signed_in"
+        self.start()
+        images = (b"first", b"second")
+        self.assertEqual(self.review.accounts.review("codex", "inspect", images=images), "OK")
+        self.ask.assert_called_once_with("codex", "inspect", images=images)
+        self.states["codex"] = "signed_out"
+        with self.assertRaises(ValueError):
+            self.review.accounts.review("codex", "inspect", images=images)
+        self.ask.assert_called_once()
+        self.assertNotIn("first", str(self.idle()))
+
     def test_test_and_review_share_a_request_limit(self):
         self.states.update(codex="signed_in", grok="signed_in")
         self.start()

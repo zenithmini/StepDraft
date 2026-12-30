@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import cli_review
 import cloud
-from duet import Dialogue
+from duet import Dialogue, parse_decision
 from layout_choices import grades, _cross
 
 REQUEST = dict(grades={"SPACE": "+=-", "LINES": ">=+", "BALANCE": ">=>"}, rounds=2)
@@ -59,6 +59,31 @@ class ReviewSession(unittest.TestCase):
         body = self.advance(body, "SPACE")
         with self.assertRaises(ValueError):
             self.advance(body, "GAP")
+
+    def test_model_formatting_and_labels_are_normalized_before_dispatch(self):
+        for answer in ("pass。", "ＰＡＳＳ！", "`PASS`", "**PASS**。", "審圖通過", "決定：PASS",
+                       "PASS，建議人工複核", "PASS (建議人工複核)", "PASS - 建議人工複核",
+                       '```json\n{"decision":"pass"}\n```'):
+            with self.subTest(answer=answer):
+                body = self.advance(self.start(), "**SPACE** 文字留白")
+                self.assertEqual(self.advance(body, answer), dict(done=True, code="PASS", approved="SPACE"))
+        body = self.advance(self.start(), "均衡配置")
+        body = self.advance(body, "GAP，加大文字淨距")
+        body = self.advance(body, "縮短界線")
+        self.assertEqual(self.advance(body, "保留原圖。"), dict(done=True, code="STOP"))
+
+    def test_reject_conflicts_unknown_explanations_and_invalid_round(self):
+        for answer in (None, ["PASS"], "Not PASS", "PASS?", "審圖不通過", "不建議採用", "BYPASS",
+                       "PASS，保留原圖", "STOP / PASS", "PASS\nGAP", "PASS，請更改孔徑",
+                       '{"code":"STOP","code":"PASS"}', '{"decision":"PASS","notes":"private"}'):
+            self.assertIsNone(parse_decision(answer, ("PASS", "STOP", "TRIM", "GAP")))
+        for answer in ("TRIM。", "GAP", "加大文字淨距", "PASS\nprivate"):
+            body = self.advance(self.start(dict(REQUEST, rounds=1)), "SPACE")
+            with self.assertRaisesRegex(ValueError, "PASS、STOP") as exc:
+                self.advance(body, answer)
+            self.assertNotIn("private", str(exc.exception))
+            with self.assertRaises(ValueError):
+                self.advance(body, "PASS")
 
     def test_all_branches_are_in_preview(self):
         for old in REQUEST["grades"]:

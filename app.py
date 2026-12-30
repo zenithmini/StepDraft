@@ -5,6 +5,7 @@ from collections import Counter
 from cad_runtime import cad_python
 from machining import session as shop
 import learning
+import inspection
 from layout_choices import STRATEGIES, grades
 import libredwg_tools
 import references
@@ -52,7 +53,7 @@ def results(folder):
     return data
 
 
-def process(payload, filename, orientation, frame="standard", template=None, *, layout="BASE", review=""):
+def process(payload, filename, orientation, frame="standard", template=None, *, layout="BASE", review="", redraw=None):
     with tempfile.TemporaryDirectory(prefix="stepdraft-") as tmp:
         folder = Path(tmp)
         source = folder / "part.step"
@@ -69,6 +70,8 @@ def process(payload, filename, orientation, frame="standard", template=None, *, 
         for key in ("LIBREDWG_BIN", "_STEPDRAFT_DWG_FAILED", "MKL_NUM_THREADS"):
             if key in os.environ:
                 env[key] = os.environ[key]
+        if redraw:
+            (folder/"plan.json").write_text(json.dumps(redraw), encoding="utf-8")
         flags = {"": [], "part": ["--machining"], "demo": ["--machining-demo"]}[review]
         result = subprocess.run([cad_python(), "-X", "utf8", str(ROOT/"convert.py"),"--job", *flags,
                                  "--orientation",orientation,"--frame",frame,"--layout",layout,str(source)],
@@ -81,10 +84,11 @@ def process(payload, filename, orientation, frame="standard", template=None, *, 
         data = results(folder/"result")
         if review:
             data["_review"] = json.loads((folder/"review.json").read_text(encoding="utf-8"))
+            inspection.evidence(folder, data["_review"], data, template, redraw)
         return data
 
 
-def framed_drawing(query, payload):
+def framed_drawing(query, payload, *, approved=None):
     # The browser supplies bytes, never a path to open on the host.
     args = parse_qs(query)
     mode = args.get("mode", [""])[0]
@@ -109,6 +113,24 @@ def framed_drawing(query, payload):
         source = ROOT / "examples" / "MP-120.step"
         name, part, orientation = source.name, source.read_bytes(), "auto"
     review = args.get("review", [""])[0]
+    if approved:
+        plan, previous = approved
+        if layout != plan["layout"] or review not in ("part", "demo"):
+            raise ValueError(inspection.RELOAD)
+        data = process(part, name, orientation, mode, template, layout=layout, review=review, redraw=plan)
+        current = data["_review"]["inspection"]
+        if (current["fingerprint"] != previous["fingerprint"]
+                or data["layout"] != plan["layout"] or data["redraw"]["actions"] != plan["actions"]):
+            raise ValueError(inspection.RELOAD)
+        if not previous["placed"] <= current["placed"]:
+            raise ValueError("重畫會移除原有尺寸，請保留原圖並核對標註空間。")
+        if any(f["level"] == "error" for f in current["audit"]["findings"]):
+            raise ValueError("重畫後仍有尺寸、孔位或工法錯誤。已保留原圖，請先核對本機清單。")
+        if not data["redraw"]["changes"] and layout == "BASE":
+            raise ValueError("圖上無法安全補標，請檢查審圖結果並另加詳圖。")
+        data["redraw"]["findings"] = current["audit"]["findings"]
+        data["redraw"]["preview"] = "data:image/png;base64," + b64encode(current["images"][0]).decode("ascii")
+        return data
     if review:
         if review not in ("part", "demo"):
             raise ValueError("無效的加工審圖模式。")
@@ -151,7 +173,7 @@ class Service(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route in ("/","/index.html"):
             return self.respond((ROOT/"index.html").read_bytes(),mime="text/html; charset=utf-8")
-        if route in ("/duet.js", "/duet.css", "/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
+        if route in ("/duet.js", "/duet.css", "/inspection.js", "/inspection.css", "/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
         if route.startswith("/machining/"):
@@ -207,7 +229,7 @@ class Service(BaseHTTPRequestHandler):
                 self.headers.get("X-PDM-Session", "").encode(), portal.session.encode()):
             return self.respond({"error":"此分頁未連接本機工作階段，請使用終端機顯示的完整網址。"},403)
         action = url.path.removeprefix("/ai/")
-        if action in ("review", "review/preview") or action.startswith(("auth/", "duet/")):
+        if action in ("review", "review/preview") or action.startswith(("auth/", "duet/", "inspect/")):
             if not portal or not portal.session:
                 return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
             if url.query or self.headers.get_content_type() != "application/json":
@@ -256,7 +278,11 @@ class Service(BaseHTTPRequestHandler):
                 if not CAPACITY.acquire(blocking=False):
                     return self.respond({"error":"正在出圖，請稍後重試。"},503)
                 try:
-                    return self.respond(shop.register(self.server, framed_drawing(url.query, payload)))
+                    token = self.headers.get("X-StepDraft-Plan")
+                    approved = self.server.review.inspections.take(
+                        token, getattr(self.server, "machining_jobs", {})) if token else None
+                    data = framed_drawing(url.query, payload, approved=approved)
+                    return self.respond(shop.register(self.server, data))
                 except subprocess.TimeoutExpired:
                     return self.respond({"error":"處理逾時，請簡化零件或圖框。"},408)
                 finally:
@@ -275,6 +301,9 @@ class Service(BaseHTTPRequestHandler):
                 data = json.loads(payload)
             if not isinstance(data,dict):
                 return self.respond({"error":"無效的參數。"},400)
+            if action.startswith("inspect/"):
+                return self.respond(self.server.review.inspections.handle(
+                    action.removeprefix("inspect/"), data, getattr(self.server, "machining_jobs", {})))
             if action.startswith("duet/"):
                 return self.respond(self.server.review.duet(action.removeprefix("duet/"), data))
             if action.startswith("auth/"):

@@ -23,7 +23,7 @@ def _reserved(filename):
 
 
 def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_library=False, frame="standard", layout="BASE",
-            machining=False, machining_rules=None, review_ui=None):
+            machining=False, machining_rules=None, review_ui=None, redraw=None):
     """Write all outputs to a new folder. No existing drawings are overwritten."""
     source, folder = Path(source), Path(folder)
     name = name or source.name
@@ -51,7 +51,19 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
     if _reserved(stem + ".dxf"):
         stem = "_" + stem
     dxf = folder / (stem+".dxf")
+    if redraw and "DIM" in redraw["actions"]:
+        report["_recover_pockets"] = True
     doc = make_sheet(shape, report, dxf, frame)
+    if machining:
+        from machining.integration import prepare, attach
+        work = prepare(source, raw, report, mode=machining, ui_path=review_ui, rules=machining_rules)
+    if redraw:
+        from machining.redraw import apply_redraw
+        if not machining:
+            raise ValueError("重畫需要同一份 3D 工法資料。")
+        report["redraw"] = apply_redraw(doc, report, redraw["actions"],
+                                        focus=redraw.get("focus"), targets=redraw["targets"])
+        doc.saveas(dxf)
     plot(doc,report["plot_scale"],dxf, report["layers"])
     report["dwg_verified"] = False
     if dwg:
@@ -60,8 +72,11 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
         except RuntimeError as exc:
             report["warnings"].insert(0, str(exc)+" 已保留 DXF。")
     if machining:
-        from machining.integration import attach
-        attach(source, raw, report, dxf, mode=machining, ui_path=review_ui, rules=machining_rules)
+        attach(dxf, work)
+        if review_ui:
+            # Private review evidence stays outside the drawing package.
+            from machining.audit import build_audit
+            build_audit(report, dxf, review_ui.parent)
     fields = ["id","axis","side","u","v","diameter","kind","depth","low","high"]
     with dxf.with_suffix(".csv").open("w",encoding="utf-8-sig",newline="") as f:
         out = csv.writer(f)
@@ -98,7 +113,9 @@ def main():
         try:
             convert(args.source[0],folder/"result",args.orientation,name=name,use_library=True,
                     frame=args.frame, layout=args.layout, machining=machining,
-                    review_ui=folder/"review.json" if machining else None)
+                    review_ui=folder/"review.json" if machining else None,
+                    redraw=json.loads((folder/"plan.json").read_text(encoding="utf-8"))
+                    if (folder/"plan.json").is_file() else None)
         except ValueError as e:
             (folder/"error.txt").write_text(str(e),encoding="utf-8")
             return 1

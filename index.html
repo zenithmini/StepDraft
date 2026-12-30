@@ -265,6 +265,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 <link rel="stylesheet" href="/pdm.css">
 <link rel="stylesheet" href="/auth.css">
 <link rel="stylesheet" href="/duet.css">
+<link rel="stylesheet" href="/inspection.css">
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
@@ -362,7 +363,8 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
       </dl>
       <div id="machining-stats" hidden></div>
       <div id="duet-tools">
-        <button id="duet-open" aria-haspopup="dialog" aria-controls="duet">Grok 繪圖 · GPT 審圖 <span aria-hidden="true">→</span></button>
+        <button id="inspect-open" aria-haspopup="dialog" aria-controls="inspection">GPT 看圖 · Grok 重畫 <span aria-hidden="true">→</span></button>
+        <button id="duet-open" aria-haspopup="dialog" aria-controls="duet">僅調整排版 · 不傳圖</button>
         <button id="duet-revert" hidden>還原原圖</button>
       </div>
       <details id="dimension-plan" hidden></details>
@@ -420,6 +422,46 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 </main>
 <div id="overlay" hidden></div>
 <dialog id="machining-view" aria-label="3D 工法審圖"><div></div></dialog>
+<dialog id="inspection" aria-labelledby="inspect-title">
+  <div class="dialog-head">
+    <div><h2 id="inspect-title">GPT 看圖 · Grok 重畫</h2><div id="inspect-part"></div></div>
+    <button id="inspect-close" aria-label="關閉審圖"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div id="inspect-body">
+    <div id="inspect-content" hidden>
+      <div class="inspect-grid">
+        <div class="inspect-paper">
+          <div class="inspect-tabs" id="inspect-tabs" role="group" aria-label="審圖視圖"></div>
+          <div id="inspect-pane"><button title="切換放大檢視" id="inspect-zoom" aria-pressed="false"><img id="inspect-view" alt=""></button></div>
+          <div id="inspect-caption"></div>
+        </div>
+        <div class="inspect-report">
+          <div id="inspect-after" hidden></div>
+          <div id="inspect-cloud" hidden></div>
+          <div id="inspect-local"></div>
+        </div>
+      </div>
+      <div id="inspect-consent">
+        <details><summary>核對即將傳送的資料及指令</summary>
+          <h3>GPT 收到上方三張圖片與下列文字</h3><pre id="inspect-prompt"></pre>
+          <h3>Grok 只收到退修代碼、類別、編號和排版選項</h3><pre id="inspect-instructions"></pre>
+        </details>
+        <label><input type="checkbox" id="inspect-approve">我已確認可將這三張圖片、尺寸、孔位、面色和工法資料傳給 GPT 審圖。</label>
+        <label><input type="checkbox" id="inspect-grok">若 GPT 要求退修，交由 Grok 安排重畫，本機 CAD 產生草稿。</label>
+        <p>每個服務最多呼叫一次，可能使用帳號額度。原始 STEP、PDF 和 DXF 檔留在本機。</p>
+      </div>
+    </div>
+  </div>
+  <div class="inspect-footer">
+    <div id="inspect-status" role="status" aria-live="polite"></div>
+    <div class="inspect-buttons">
+      <button id="inspect-accounts">管理 AI 帳號</button>
+      <button id="inspect-back">保留原圖</button>
+      <button id="inspect-send" class="inspect-primary" disabled>開始 GPT 審圖</button>
+      <button id="inspect-apply" class="inspect-primary" hidden>採用重畫草稿</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="duet" aria-labelledby="duet-title">
   <div class="dialog-head">
     <h2 id="duet-title">Grok 繪圖 · GPT 審圖</h2>
@@ -496,6 +538,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
     <dt>3D 工法審圖</dt><dd>點「彩色範例」檢視孔段與研磨面。匯入自己的 STEP 後，按「3D 工法審圖 → 色碼學習」選取文字型 PDF、DXF、DWG 或 CSV，逐項核對再加入規則庫。單件可用「編輯標註」修正。請依「圖面孔號」核對加工圖，3D 座標保留 STEP 原點。返回後下載含工法明細的 PDF 或 ZIP。</dd>
     <dt>選擇方向</dt><dd>「自動選向」會依模型特徵安排視圖。「原始軸向」保留 STEP 的 XYZ 方向。兩者都以出圖後 XYZ 最小值作為孔表原點。匯入後切換方向會重新出圖，範例維持預設方向。</dd>
     <dt>檢查圖面</dt><dd>用滾輪或雙指縮放，拖曳移動畫面。點選圖面後也能用 +、− 和方向鍵操作，按 0 顯示全圖，按 Esc 退出展開模式。</dd>
+    <dt>GPT 看圖 · Grok 重畫</dt><dd>匯入零件後，在辨識結果開啟審圖。先看本機核對清單，確認三張圖片及文字可外傳後再勾選 GPT。另勾 Grok，退修時會依項目與編號產生重畫草稿。比對後採用，可隨時還原原圖。若圖面不宜外傳，可只查本機清單或使用「僅調整排版」。</dd>
     <dt>讀取 JIS 標註</dt><dd>4−Ø9 表示四個直徑 9 mm 的孔，4−R6 表示四處半徑 6 mm 的圓角。2−Ø6 ↧10 表示兩個直徑 6 mm、圓柱段深 10 mm 的盲孔。⌴ 表示平底沉孔，括號中的值為參考尺寸。請核對孔表及模型。</dd>
     <dt>切換圖層</dt><dd>點「圖層」可逐層檢查線型、線寬和標註。「只看輪廓」僅顯示三視圖的外形線。「全部顯示」會復原預覽。下載的 CAD 檔保留所有圖層。</dd>
     <dt>圖框與標題欄</dt><dd>可隨時切換內建 A3、無圖框或自訂空白圖框。按「加入圖框」可一次選取多份 DWG 或 DXF，第一份會先套用。清單只留在這個分頁，重新整理後清除。此處的圖框不會加入學習庫。請勿將完整加工圖當作圖框。</dd>
@@ -820,7 +863,7 @@ $('machining-demo').onclick=async()=>{
 };
 function downloads(data) {
   const name = data.name.replace(/\.(step|stp)$/i,'').replace(/[\\/:*?"<>|]/g,'_') || 'drawing';
-  const base = data.layout && data.layout!=='BASE' ? name+'-REVIEW' : name;
+  const base = data.redraw || (data.layout && data.layout!=='BASE') ? name+'-REVIEW' : name;
   for (const [ext,label,icon] of [
     ['dxf','下載 DXF','download'],['dwg','DWG','cube'],['pdf','PDF','file'],['zip','ZIP','zip']
   ]) {
@@ -946,11 +989,11 @@ $('frame-clear').onclick=()=>{
   $('frame-clear').hidden=true;
   if(redraw){frameMenu.value='standard';chooseFrame();}
 };
-function frameJob(file,orientation,layout) {
+function frameJob(file,orientation,layout,review=reviewMode(file)) {
   const template=frames[frameMenu.value];
   if(!template && !['none','standard'].includes(frameMenu.value))return null;
   const mode=template?template.name.slice(-3).toLowerCase():frameMenu.value;
-  const url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode,layout,review:reviewMode(file)});
+  const url='/ai/frame?'+new URLSearchParams({name:file?.name||'',size:file?.size||0,orientation,mode,layout,review});
   const headers={'X-StepDraft':'local','X-PDM-Session':window.pdmSession||''};
   const body=new Blob([file||'',template||'-'],{type:'application/octet-stream'});
   return {url,options:{method:'POST',headers,body}};
@@ -1058,6 +1101,7 @@ $('close').onclick=()=>$('guide').close();
 <script src="/decision.js"></script>
 <script src="/pdm.js"></script>
 <script src="/duet.js"></script>
+<script src="/inspection.js"></script>
 <script>convert(null);</script>
 </body>
 </html>

@@ -43,11 +43,12 @@ class Layout:
             self.blocked.extend([(x-3, y+h+7, x+w+4, y+h+19), (x+w+5, y-2, x+w+20, y+h+2)])
         self.lines = []
         self.placed = []
+        self.retry_pockets = []
         self.chains = defaultdict(lambda: defaultdict(set))
         self.log = data["dimension_plan"] = []
         self.model = Neighbors(data.pop("_training", []))
 
-    def proposal(self, c, side, gap, pattern):
+    def proposal(self, c, side, gap, pattern, *, outside=0):
         i, j = c["i"], 1-c["i"]
         x, y, w, h = self.sheet.views[c["view"]]
         high = side == SIDES[i][1]
@@ -75,6 +76,11 @@ class Layout:
         # Reserve the text and baseline separately so adjacent chains can share an endpoint.
         short = b-a < width+2
         location = None
+        if short and outside and not i:
+            # A narrow pocket can fit an external value above an extended arrow.
+            center = (b if outside > 0 else a) + outside*(self.pen.dimgap+1.5+width/2)
+            location = (center, base+height/2+self.pen.dimgap)
+            short = False
         if short and c["kind"] == "pocket_depth":
             # The arrows for shallow cuts sit outside the witnesses. Move the
             # value above the top witness, alongside the outside arrow.
@@ -120,6 +126,8 @@ class Layout:
         result = options[-1]
         if not result["clear"]:
             if not mandatory:
+                if c["kind"] in ("pocket_offset", "pocket_span"):
+                    self.retry_pockets.append((c, entry))
                 entry.update(reason="文字空間不足" if result["short"] else "避讓後空間不足")
                 return
             # Never silently drop an overall dimension. Use the established view lane.
@@ -163,6 +171,40 @@ class Layout:
         if len(pockets) > 1:
             self.data["warnings"].append("多處凹槽可能共用投影位置，請核對各槽定位、深度及剖面。")
 
+    def recover_pockets(self):
+        """Retry omitted spans after existing lanes have been chosen and frozen."""
+        self.labels = list(self.sheet.label_boxes)
+        self.lines = []
+        baselines = []
+        for c, entry, pattern, _ in self.placed:
+            p = self.proposal(c, entry["side"], entry["gap"], pattern)
+            self.labels.append(p["bounds"])
+            self.lines.extend(p["lines"])
+            baselines.append(p["lines"][0])
+        for c, entry in self.retry_pockets:
+            graph = self.chains[c["view"], c["i"]]
+            if (_connected(graph, c["a"], c["b"]) or c["value"]*self.scale < .8
+                    or round(c["value"], self.pen.dimdec) == 0):
+                continue
+            # Keep the two witnesses at the pocket mouth. Never move the value
+            # into the view, another label, or an existing dimension baseline.
+            for gap in range(9, 31):
+                for direction in (-1, 1):
+                    p = self.proposal(c, "top", gap, "<>", outside=direction)
+                    if not p["clear"] or any(intersects(p["lines"][0], b, 2) for b in baselines):
+                        continue
+                    self.sheet.dim(*p["points"], p["base"], location=p["location"])
+                    self.lines.extend(p["lines"])
+                    self.labels.append(p["bounds"])
+                    baselines.append(p["lines"][0])
+                    graph[c["a"]].add(c["b"])
+                    graph[c["b"]].add(c["a"])
+                    entry.update(reason="重畫補標", placed=True, side="top", gap=gap, moved=True, clear=True)
+                    self.data.setdefault("recovered_dimensions", []).append(entry["label"])
+                    break
+                if entry["placed"]:
+                    break
+
     def arrange(self, projected, patterns):
         # Always keep X, Y, Z in this order for DXF round-trip checks.
         required = {}
@@ -194,6 +236,8 @@ class Layout:
         # Reviewed choices have priority over heuristic references in the same lane.
         for c, prediction in sorted(optional, key=lambda cp: -int(bool(cp[1]["votes"]))):
             self.place(c, prediction, "(<>)", "right" if c["i"] else "bottom", 13)
+        layout_choices.render(self)
+        if self.data.pop("_recover_pockets", False) and self.retry_pockets:
+            self.recover_pockets()
         if any(not r["placed"] and "空間不足" in r["reason"] for r in self.log):
             self.data["warnings"].append("部分尺寸無足夠空間，請核對標註決策與原始模型。")
-        layout_choices.render(self)

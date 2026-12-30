@@ -1,4 +1,4 @@
-"""Opt-in, one text request at a time. The browser never receives credentials."""
+"""Opt-in, one review request at a time. The browser never receives credentials."""
 from getpass import getpass
 from http.client import HTTPSConnection, HTTPException
 import json
@@ -10,6 +10,7 @@ from threading import Lock
 
 from accounts import Accounts
 from duet import Dialogue
+from inspection import Inspections
 import cli_review
 import openbot_mcp
 
@@ -88,6 +89,7 @@ class Review:
         self._guard = Lock()
         self._pending = {}
         self._dialogues = {}
+        self.inspections = Inspections(self)
         self.accounts = Accounts(self.lock)
         self.extra = None
         self.preferred = "manual"
@@ -141,12 +143,14 @@ class Review:
             if operation != "status":
                 self._pending.clear()
                 self._dialogues.clear()
+                self.inspections.clear()
         return self.status()
 
     def close(self):
         with self._guard:
             self._pending.clear()
             self._dialogues.clear()
+            self.inspections.clear()
         self.accounts.close()
 
     def preview(self, data):

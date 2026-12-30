@@ -193,6 +193,7 @@ const duet=(()=>{
   function use(data){
     clearLayers();
     $('downloads').replaceChildren();
+    $('machining-on').checked=!!data.machining;
     sheet.src=data.preview;
     display(data);
     el('open').hidden=data!==original;
@@ -215,6 +216,7 @@ const duet=(()=>{
   };
   window.addEventListener('pagehide',()=>{if(dialog.open){cancel();dialog.close();}});
   return {
+    adopt:use,
     loaded(data,axis){original=data;orientation=axis;el('open').hidden=false;el('revert').hidden=true;},
     reset(){if(dialog.open){cancel();dialog.close();}original=draft=null;}
   };

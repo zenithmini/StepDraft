@@ -114,3 +114,61 @@ class ReviewSession(unittest.TestCase):
         self.assertTrue(result["csv"].startswith("data:text/csv;base64,"))
         self.request(route.format("update"), update, expected=422)
         self.assertEqual(len(store.load(sha256(source).hexdigest())["rules"]), 5)
+
+    def test_visual_review_sends_only_approved_renders_and_repairs_short_offsets(self):
+        # Exercise both real CAD subprocesses. The two network calls are mocks.
+        import cadquery as cq
+        import cli_review
+        import cloud
+
+        review = self.server.review = cloud.Review()
+        self.addCleanup(review.close)
+        review.accounts._state = {p: ("signed_in", "") for p in ("codex", "grok")}
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/"part.step"
+            blank = cq.Workplane("XY").box(120,80,18,centered=(False,False,False))
+            cut = cq.Workplane("XY",origin=(1,2,14)).box(52,40,6,centered=(False,False,False))
+            blank.cut(cut).val().exportStep(str(path))
+            source = path.read_bytes()
+        url = f"/ai/frame?name=private.step&mode=standard&size={len(source)}&orientation=original&review=part"
+        headers = {"Content-Type":"application/octet-stream"}
+        base = self.request(url, source+b"-", **headers)
+        route = "/ai/inspect/"
+        query = {"source": base["machining"]["ticket"]}
+        self.request(route+"preview", query, expected=403, **{"Origin":"null"})
+        self.request(route+"preview", query, expected=403, **{"X-PDM-Session":"invalid"})
+        preview = self.request(route+"preview", query)
+        self.assertNotIn("private.step", preview["prompt"])
+        self.assertEqual(len([r for r in preview["findings"] if r["target"] == "P01"]), 2)
+        approved = dict(id=preview["id"], ticket=preview["ticket"], confirmed=True, redraw=True)
+
+        def answer(provider, prompt, *, images=()):
+            if provider == "codex":
+                self.assertEqual(prompt, preview["prompt"])
+                self.assertEqual(len(images), 3)
+                self.assertTrue(all(cli_review._render_png(p) for p in images))
+                self.assertEqual(images, tuple(base64.b64decode(s.split(",")[1]) for s in preview["images"]))
+                return '{"decision":"REDRAW","findings":[{"kind":"DIM","target":"P01","detail":"定位漏標"}]}'
+            self.assertEqual(provider, "grok")
+            self.assertFalse(images)
+            self.assertIn("P01", prompt)
+            self.assertNotIn("定位漏標", prompt)
+            return '{"layout":"BASE","actions":["DIM"]}'
+
+        with patch("cli_review.auth_status", return_value="signed_in"), patch("cli_review.ask", side_effect=answer) as ask:
+            check = self.request(route+"check", approved)
+            plan = self.request(route+"plan", dict(id=preview["id"], ticket=check["ticket"]))
+            self.request(route+"check", approved, expected=422)
+            self.assertEqual(ask.call_count, 2)
+        headers["X-StepDraft-Plan"] = preview["id"]+"."+plan["ticket"]
+        updated = self.request(url, source+b"-", **headers)
+        self.request(url, source+b"-", expected=422, **headers)
+        self.assertNotEqual(base["files"]["dxf"], updated["files"]["dxf"])
+        self.assertFalse(any(f["target"]=="P01" for f in updated["redraw"]["findings"]))
+        payload = base64.b64decode(updated["files"]["zip"].split(",")[1])
+        with ZipFile(io.BytesIO(payload)) as files:
+            self.assertFalse(any(name.endswith(".png") or name in ("plan.json","audit.json") for name in files.namelist()))
+            report = json.loads(files.read("private.json"))
+            self.assertEqual(len(report["recovered_dimensions"]), 2)
+            self.assertNotIn("定位漏標", str(report))
+            self.assertTrue(all(r["placed"] for r in report["dimension_plan"] if r["kind"].startswith("pocket_")))
