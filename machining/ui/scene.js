@@ -1,5 +1,6 @@
 import * as T from "./vendor.js";
-const { OrbitControls, SVGRenderer } = T;
+import { SoftwareRenderer } from "./software.js";
+const { OrbitControls } = T;
 const V = (...a) => new T.Vector3(...a);
 const Z = V(0, 0, 1);
 
@@ -20,13 +21,22 @@ export class Viewer {
     this.cam.up.copy(Z);
     this.cam.position.set(1, -1, 1);
     try {
-      this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("webgl2", {
+        antialias: true,
+        alpha: true,
+      });
+      if (!context) throw Error("WebGL 2 unavailable");
+      this.renderer = new T.WebGLRenderer({
+        canvas,
+        context,
+        antialias: true,
+        alpha: true,
+      });
       this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       this.renderer.setClearColor(0xffffff, 0);
     } catch {
-      this.renderer = new SVGRenderer();
-      this.renderer.setPrecision(2);
-      this.renderer.setClearColor(0xf2f6fb, 0);
+      this.renderer = new SoftwareRenderer();
     }
     const dom = this.renderer.domElement;
     this.parent.append(dom);
@@ -146,6 +156,7 @@ export class Viewer {
       face.userData.id = mesh.id;
       this.hit.push(face);
       this.body.add(face);
+      if (this.renderer instanceof SoftwareRenderer) continue;
       let edges;
       if (mesh.edges?.length) {
         const verts = [];

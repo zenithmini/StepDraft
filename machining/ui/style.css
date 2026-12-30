@@ -202,8 +202,7 @@ main {
 #scene {
   touch-action: none;
 }
-#scene canvas,
-#scene > svg {
+#scene canvas {
   display: block;
   cursor: grab;
   filter: drop-shadow(0 16px 12px #192d4e22);

@@ -58,7 +58,7 @@ python machining_batch.py --rules review/candidates.csv --draw examples/machinin
 
 批次工具每件各存一個資料夾，重名會自動編號，輸出 DXF、分層 PDF、SVG、CSV、JSON 和 ZIP。指定 `--rules` 時只使用該 CSV，不寫入本機庫。省略時使用本機工法和本件標註。`--use-library` 另行啟用原有的尺寸樣式及標註學習。
 
-前端依賴已隨專案提供，審圖時無須連線至 CDN。開發者若要重建，可在 `machining/ui` 執行 `npm ci` 和 `npm run build`。[Three.js](machining/ui/licenses/three.txt) 與 [Lucide](machining/ui/licenses/lucide.txt) 的授權聲明隨附於專案。
+前端依賴已隨專案提供，審圖時無須連線至 CDN。當瀏覽器無法使用 WebGL 2 時，會改用 CPU 計算遮擋與顏色，大型零件的旋轉可能較慢。開發者若要重建，可在 `machining/ui` 執行 `npm ci` 和 `npm run build`，再用 `npm test` 檢查遮擋。[Three.js](machining/ui/licenses/three.txt) 與 [Lucide](machining/ui/licenses/lucide.txt) 的授權聲明隨附於專案。
 
 ## 直接匯入 DWG 或 DXF 參考圖
 

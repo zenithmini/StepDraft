@@ -53,6 +53,8 @@ class ReviewSession(unittest.TestCase):
 
     def test_local_only_and_allowlisted_assets(self):
         self.assertIn(b"openReview", self.request("/machining/workbench.js"))
+        self.assertIn(b"SoftwareRenderer", self.request("/machining/software.js"))
+        self.request("/machining/software.test.js", expected=404)
         for name in ("session.py", "ui/package.json", "../app.py"):
             self.request("/machining/" + name, expected=404)
         route = "/ai/machining/update?ticket=wrong"

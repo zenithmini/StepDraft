@@ -157,7 +157,7 @@ class Service(BaseHTTPRequestHandler):
         if route.startswith("/machining/"):
             # A fixed allowlist, no local directory browsing or user paths.
             asset = route.removeprefix("/machining/")
-            if asset in ("workbench.js", "vendor.js", "scene.js", "panel.html", "style.css"):
+            if asset in ("workbench.js", "vendor.js", "scene.js", "software.js", "panel.html", "style.css"):
                 mime = {".js":"text/javascript", ".html":"text/html", ".css":"text/css"}[Path(asset).suffix]
                 return self.respond((ROOT/"machining"/"ui"/asset).read_bytes(), mime=mime+"; charset=utf-8")
             if asset in ("sample.step", "variant.step", "reference.pdf", "legend.csv"):

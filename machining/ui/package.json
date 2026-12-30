@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild dependencies.js --bundle --format=esm --minify --outfile=vendor.js --legal-comments=none"
+    "build": "esbuild dependencies.js --bundle --format=esm --minify --outfile=vendor.js --legal-comments=none",
+    "test": "node --test software.test.js"
   },
   "dependencies": {
-    "three": "0.180.0",
-    "lucide": "0.544.0"
+    "lucide": "0.544.0",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "esbuild": "0.25.10"

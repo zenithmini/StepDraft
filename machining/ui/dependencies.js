@@ -23,7 +23,6 @@ export {
   WebGLRenderer,
 } from "three";
 export { OrbitControls } from "three/addons/controls/OrbitControls.js";
-export { SVGRenderer } from "three/addons/renderers/SVGRenderer.js";
 export {
   createElement,
   FileBox,
