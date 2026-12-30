@@ -100,7 +100,7 @@ class Center(unittest.TestCase):
         self.assertEqual(meta["layers"]["DIM"]["name"], "公司-尺寸")
         self.assertEqual({e.dxf.layer for e in doc.modelspace().query("DIMENSION")}, {"公司-尺寸"})
         dim = doc.dimstyles.get("JIS-MM").dxf
-        self.assertEqual((dim.dimasz, dim.dimdec, dim.dimgap, dim.dimexe), (2.5, 2, .7, 2))
+        self.assertEqual((dim.dimasz, dim.dimdec, dim.dimgap, dim.dimexe), (2.5, 2, .7, .5))
         self.assertEqual(dim.dimscale, 2)
         self.assertIn('data-layer="PROFILE"', (output / "CB-240.svg").read_text(encoding="utf-8"))
         row = learning.update("list", {"family": "plate"})["records"][0]

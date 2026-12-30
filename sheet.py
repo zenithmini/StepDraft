@@ -65,6 +65,7 @@ class Sheet:
         self.scale = choose_scale(size)
         self.views = locations(size, self.scale)
         self.label_boxes = []
+        self.center_reaches = {}
         self.doc = doc = ezdxf.new("R2010", units=ezdxf.units.MM)
         self.m = doc.modelspace()
         doc.header["$MEASUREMENT"] = 1
@@ -81,7 +82,7 @@ class Sheet:
         doc.styles.add("Bold", font="arialbd.ttf")
         attrs = dict(
             dimlfac=1, dimscale=1/self.scale, dimtxt=dim_height, dimdsep=46, dimdec=3, dimzin=8,
-            dimexe=2, dimexo=1, dimasz=3.5, dimgap=1, dimtad=1, dimtxsty="Regular",
+            dimexe=.5, dimexo=.5, dimasz=3.5, dimgap=1, dimtad=1, dimtxsty="Regular",
             dimlunit=2, dimtmove=1, dimtofl=0, dimcen=0, dimclrd=256, dimclre=256, dimclrt=256,
         )
         attrs.update(rules.get("dimensions", {}))
@@ -111,15 +112,38 @@ class Sheet:
         self.m.add_text(str(text), height=h/self.scale, dxfattribs=attrs).set_placement(
             self.pt(x, y), align=align)
 
-    def dim(self, a, b, base, vertical=False, pattern="<>", *, location=None):
+    def dim(self, a, b, base, vertical=False, pattern="<>", *, location=None, offsets=None):
         if dist(a, b) < 1e-6:
             return
         obj = self.m.add_linear_dim(base=self.pt(*base), p1=self.pt(*a), p2=self.pt(*b),
                                     angle=90 if vertical else 0, dimstyle=STYLE, text=pattern,
                                     location=self.pt(*location) if location else None,
                                     dxfattribs={"layer":"DIM"})
+        if offsets is not None:
+            # DIMEXO applies to both witnesses. Shared extensions are drawn once.
+            offset = min((v for v in offsets if v is not None), default=0)
+            if offset != obj.get("dimexo"):
+                obj["dimexo"] = offset
+            for k, value in enumerate(offsets, 1):
+                if value is None:
+                    obj[f"dimse{k}"] = 1
         obj.render()
+        if offsets is not None:
+            for point, value in zip((a, b), offsets):
+                if value is not None and value > offset:
+                    self.trim_extension(obj, point, vertical, value-offset)
         self.finish_dim(obj)
+
+    def trim_extension(self, obj, point, vertical, extra):
+        # Unequal centre marks need individual starts in the rendered block.
+        # Keep both DXF definition points intact for measurement and matching.
+        i = int(vertical)
+        along = point[i]/self.scale
+        for line in self.doc.blocks.get(obj.dimension.dxf.geometry).query("LINE"):
+            a, b = line.dxf.start, line.dxf.end
+            if abs(a[i]-along) < 1e-6 and abs(b[i]-along) < 1e-6:
+                line.dxf.start = a+(b-a).normalize(extra/self.scale)
+                return
 
     def curve(self, c, offset, factor, pen):
         def point(p):
@@ -432,6 +456,7 @@ class Sheet:
             px,py = x+r["u"]*self.scale, y+r["v"]*self.scale
             radius = r["diameter"]*self.scale/2
             length = radius+3
+            self.center_reaches[tag] = length
             for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
                 self.line((px,py),(px+dx*length,py+dy*length),"CENTER")
             for other,(a,b,ww,hh) in self.views.items():

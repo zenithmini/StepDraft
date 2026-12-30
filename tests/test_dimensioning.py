@@ -87,11 +87,11 @@ class Correspondence(unittest.TestCase):
             # Place the X span on the upper side, where the overall dimension and
             # corner radius already occupy a lane. Only the requested side is learned.
             sample = match(reference("MP-120"), self.geometry)["items"][3]
-            data["_training"] = [(7, dict(sample, side="top", gap=22, use=True))]
+            data["_training"] = [(7, dict(sample, side="top", gap=14, use=True))]
             doc = make_sheet(self.shape, data, Path(tmp)/"result.dxf")
         span = next(r for r in data["dimension_plan"] if r["kind"] == "span" and r["axis"] == "X")
         self.assertTrue(span["clear"] and span["moved"])
-        self.assertNotEqual((span["side"], span["gap"]), ("top", 22))
+        self.assertNotEqual((span["side"], span["gap"]), ("top", 14))
         self.assertEqual(span["votes"], 1)
         self.assertIn(96, [round(d.get_measurement(), 4) for d in doc.modelspace().query("DIMENSION")])
         self.assertNotIn("_training", data)

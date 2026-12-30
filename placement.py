@@ -37,7 +37,11 @@ class Layout:
         x, y, w, h = sheet.views["top"]
         self.blocked.append((x+w+26, y-6, 292, 273))
         if sheet.round_corners:
-            self.blocked.append((x+w-1, y+h+2, x+w+21, y+h+18))
+            # At the right edge only the near end of the 45° radius note
+            # overlaps the top dimension. Leave room for the rotated text.
+            rise = 2 + 2**.5 * (self.pen.dimtxt + self.pen.dimgap)
+            self.blocked.extend([(x+w-1, y+h+2, x+w+2, y+h+rise),
+                                 (x+w+2, y+h+2, x+w+21, y+h+18)])
         if data["turning_axis"] == "X" and len(data["outer_sections"]) > 1:
             x, y, w, h = sheet.views["front"]
             self.blocked.extend([(x-3, y+h+7, x+w+4, y+h+19), (x+w+5, y-2, x+w+20, y+h+2)])
@@ -52,19 +56,35 @@ class Layout:
         i, j = c["i"], 1-c["i"]
         x, y, w, h = self.sheet.views[c["view"]]
         high = side == SIDES[i][1]
+        sign = 1 if high else -1
         edge = (x, y)[j]+((w, h)[j] if high else 0)
-        base = edge+gap*(1 if high else -1)
-        points, spans, extensions = [], [], []
+        base = edge+gap*sign
+        points, spans, extensions, offsets = [], [], [], []
         for v, anchors in [(c["a"], c["first"]), (c["b"], c["second"])]:
             along = (x, y)[i]+v*self.scale
             cross = edge
+            offset = self.pen.dimexo
             if anchors:
                 pick = max if high else min
-                cross = (x, y)[j]+pick(p[j] for p in anchors)*self.scale
+                anchor = pick(anchors, key=lambda p: p[j])
+                cross = (x, y)[j]+anchor[j]*self.scale
+                if len(anchor) == 3:
+                    # Retain the hole centre as the native measurement point.
+                    offset = self.sheet.center_reaches[anchor[2]]
+            elif c["view"] == "top" and self.sheet.round_corners and (
+                    v == 0 or abs(v*self.scale-(w, h)[i]) < 1e-5):
+                # The outer edge ends at the fillet tangent, before the virtual corner.
+                radius = self.sheet.round_corners[1]*self.scale
+                cross -= sign*radius
+                if high and v > 0:
+                    # The 45° radius arrow passes through the upper-right corner.
+                    # Resume beyond its width so the extension cannot cut the head.
+                    offset += radius+self.pen.dimasz/6
             points.append((along, cross) if not i else (cross, along))
+            offsets.append(offset)
             spans.append(along)
-            end = base+self.pen.dimexe*(1 if high else -1)
-            extensions.append(rectangle(i, along-.15, along+.15, min(end,cross), max(end,cross)))
+            start, end = cross+sign*offset, base+sign*self.pen.dimexe
+            extensions.append(rectangle(i, along-.15, along+.15, min(end,start), max(end,start)))
         a, b = spans
         center = (a+b)/2
         text = f'{c["value"]:.{self.pen.dimdec}f}'
@@ -98,7 +118,7 @@ class Layout:
                  not any(intersects(r, bounds) for r in self.lines) and
                  not any(intersects(r, label) for r in extensions for label in self.labels))
         return dict(points=points, location=location, base=(a, base) if not i else (base, a), bounds=bounds,
-                    lines=[line, *extensions], clear=clear, short=short, side=side, gap=gap)
+                    lines=[line, *extensions], offsets=offsets, clear=clear, short=short, side=side, gap=gap)
 
     def place(self, c, prediction, pattern, default_side, default_gap):
         i = c["i"]

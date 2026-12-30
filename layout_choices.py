@@ -32,8 +32,10 @@ def _cross(a, b):
     return a[0]+.3 < x < a[2]-.3 and b[1]+.3 < y < b[3]-.3
 
 
-def _length(p):
-    return sum(max(r[2]-r[0], r[3]-r[1]) for r in p["lines"][1:])
+def _length(plan):
+    # Adjacent dimensions share one extension, including in the plotted output.
+    extensions = {r for p in plan for r in p["lines"][1:]}
+    return sum(max(r[2]-r[0], r[3]-r[1]) for r in extensions)
 
 
 def _clearance(p, obstacles):
@@ -48,32 +50,49 @@ def _space(p, plan, fixed):
 
 
 def _metrics(plan, fixed):
-    crossings = sum(_cross(a, b) for left, right in combinations(plan, 2)
-                    for a in left["lines"] for b in right["lines"])
+    crossings = {frozenset((a, b)) for left, right in combinations(plan, 2)
+                 for a in left["lines"] for b in right["lines"] if _cross(a, b)}
     space = min(_space(p, plan, fixed) for p in plan)
-    return dict(space=round(space, 2), crossings=crossings,
-                length=round(sum(map(_length, plan)), 2))
+    return dict(space=round(space, 2), crossings=len(crossings), length=round(_length(plan), 2))
+
+
+def _chains(placed):
+    """Group touching dimensions on the same original baseline, in axis order."""
+    def key(i):
+        c, _, _, p = placed[i]
+        return c["view"], p["side"], p["gap"], c["a"]
+
+    groups = []
+    for i in sorted(range(len(placed)), key=key):
+        if groups:
+            last = groups[-1][-1]
+            if key(last)[:3] == key(i)[:3] and placed[last][0]["b"] == placed[i][0]["a"]:
+                groups[-1].append(i)
+                continue
+        groups.append([i])
+    return groups
 
 
 def _optimize(layout, fixed, mode, original):
     plan = list(original)
-    order = sorted(range(len(original)), key=lambda i: _space(original[i], original, fixed))
-    for i in order:
-        c, entry, pattern, initial = layout.placed[i]
-        # Preserve explicitly learned positions and the side of every dimension.
-        if entry["votes"] and not entry["moved"]:
+    spaces = [_space(p, original, fixed) for p in original]
+    for group in sorted(_chains(layout.placed), key=lambda g: min(spaces[i] for i in g)):
+        rows = [layout.placed[i] for i in group]
+        # A learned position fixes the baseline for the entire chain.
+        if any(entry["votes"] and not entry["moved"] for _, entry, *_ in rows):
             continue
-        others = plan[:i] + plan[i+1:]
+        others = [p for i, p in enumerate(plan) if i not in group]
         layout.labels = list(layout.sheet.label_boxes) + [q["bounds"] for q in others]
-        layout.lines = [r for q in others for r in q["lines"]]
+        layout.lines = list({r for q in others for r in q["lines"]})
         walls = layout.blocked + layout.labels + layout.lines
 
-        def rank(p):
-            crosses = sum(_cross(a, b) for a in p["lines"] for b in layout.lines)
-            space = min(9, round(_clearance(p, walls), 2))
+        def rank(chain):
+            lines = {r for p in chain for r in p["lines"]}
+            crosses = sum(_cross(a, b) for a in lines for b in layout.lines)
+            space = min(9, round(min(_clearance(p, walls) for p in chain), 2))
             space = min(space, min((round(_distance(q["bounds"], r), 2)
-                                    for q in others for r in p["lines"]), default=9))
-            length = _length(p)
+                                    for q in others for r in lines), default=9))
+            length = _length(chain)
             if mode == "SPACE":
                 return crosses, -space, length
             if mode == "LINES":
@@ -81,18 +100,21 @@ def _optimize(layout, fixed, mode, original):
             return crosses, length - 4*min(space, 5), -space
 
         def candidates():
-            yield initial
+            yield [original[i] for i in group]
+            c, _, _, initial = rows[0]
             for gap in range(9, 31):
                 # Keep nested dimensions in their existing order.
                 if any(c["view"] == other["view"] and initial["side"] == q["side"] and
                        (initial["gap"]-q["gap"])*(gap-q["gap"]) < 0
-                       for j, ((other, *_), q) in enumerate(zip(layout.placed, plan)) if j != i):
+                       for j, ((other, *_), q) in enumerate(zip(layout.placed, plan)) if j not in group):
                     continue
-                p = layout.proposal(c, initial["side"], gap, pattern)
-                # Avoid collinear baselines. Extension lines can share witness points.
-                if p["clear"] and not any(_overlap(p["lines"][0], q["lines"][0]) for q in others):
-                    yield p
-        plan[i] = min(candidates(), key=rank)
+                chain = [layout.proposal(item, initial["side"], gap, pattern)
+                         for item, _, pattern, _ in rows]
+                if all(p["clear"] for p in chain) and not any(
+                        _overlap(p["lines"][0], q["lines"][0]) for p in chain for q in others):
+                    yield chain
+        for i, p in zip(group, min(candidates(), key=rank)):
+            plan[i] = p
     return plan
 
 
@@ -114,10 +136,17 @@ def render(layout):
     if mode != "BASE" and chosen is original:
         raise ValueError("排版未通過本機檢查，請保留原圖。")
     data["layout"] = mode
+    # Prefer the span's native DIMEXO when an adjacent offset shares its centre line.
+    owners = {}
+    for p in sorted(chosen, key=lambda p: p["offsets"][0] != p["offsets"][1]):
+        for line in p["lines"][1:]:
+            owners.setdefault(line, p)
     for (c, entry, pattern, initial), p in zip(layout.placed, chosen):
         if p["gap"] != initial["gap"]:
             entry.update(gap=p["gap"], moved=True)
-        layout.sheet.dim(*p["points"], p["base"], bool(c["i"]), pattern, location=p["location"])
+        offsets = [v if owners[line] is p else None for v, line in zip(p["offsets"], p["lines"][1:])]
+        layout.sheet.dim(*p["points"], p["base"], bool(c["i"]), pattern,
+                         location=p["location"], offsets=offsets)
 
 
 def eligible(base, m):
