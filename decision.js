@@ -202,7 +202,7 @@ window.dimensionTools=(()=>{
     if(panel.hidden)return;
     const count=rows.filter(r=>r.placed).length;
     panel.append(tag('summary','線性尺寸決策 · 已標 '+count+' / '+rows.length));
-    panel.append(tag('p','僅列入外形與候選參考尺寸。支持率為相似樣本加權結果。'));
+    panel.append(tag('p','列出外形、凹槽與候選參考尺寸。支持率為相似樣本加權結果。'));
     for(const r of rows){
       const line=tag('div','','dm-decision');
       const where=r.placed?side[r.side]+'側 '+r.gap+' mm'+(r.moved?' · 已避讓':''):'略過';

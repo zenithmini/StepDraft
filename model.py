@@ -11,6 +11,7 @@ import cadquery as cq
 
 from classify import predict
 from features import detect_holes
+from pockets import detect_pockets
 from turning import turned_steps, has_unresolved_bores
 
 VIEWS = {"Z": "top", "Y": "front", "X": "right"}
@@ -131,7 +132,7 @@ def analyze(shape, orientation="auto"):
                   size=[round(n, 6) for n in size], orientation=orientation,
                   rotations_deg=rotations, origin_after_rotation=origin,
                   family=family, score=prediction["score"], predicted_source_axis=axis,
-                  hole_count=len(labels), holes=rows, turning_axis=turned_axis,
+                  hole_count=len(labels), holes=rows, pockets=detect_pockets(shape), turning_axis=turned_axis,
                   outer_sections=steps, warnings=warnings)
     return shape, report
 

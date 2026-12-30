@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 import layout_choices
-from dimensioning import AXES, SIDES, Neighbors, candidates
+from dimensioning import AXES, SIDES, VIEW, Neighbors, candidates
 
 
 def intersects(a, b, margin=.6):
@@ -73,15 +73,25 @@ class Layout:
         width = self.pen.dimtxt * sum(.5 if ch in "()." else .88 for ch in text)
         height = self.pen.dimtxt
         # Reserve the text and baseline separately so adjacent chains can share an endpoint.
+        short = b-a < width+2
+        location = None
+        if short and c["kind"] == "pocket_depth":
+            # The arrows for shallow cuts sit outside the witnesses. Move the
+            # value above the top witness, alongside the outside arrow.
+            center = b + 2.5 + width/2
+            location = (base-height/2-1, center)
+            short = False
         bounds = rectangle(i, center-width/2-.7, center+width/2+.7, base-height-2, base+height+2)
         line = rectangle(i, a+.5, b-.5, base-.4, base+.4)
-        short = b-a < width+2
+        if location:
+            tail = 2*self.pen.dimasz
+            line = rectangle(i, a-tail, b+tail, base-.4, base+.4)
         clear = (not short and all(r[0] >= 11 and r[2] <= 301 and r[1] >= 39 and r[3] <= 286
                  and not any(intersects(r, obstacle) for obstacle in self.blocked+self.labels)
                  for r in [line, bounds]) and
                  not any(intersects(r, bounds) for r in self.lines) and
                  not any(intersects(r, label) for r in extensions for label in self.labels))
-        return dict(points=points, base=(a, base) if not i else (base, a), bounds=bounds,
+        return dict(points=points, location=location, base=(a, base) if not i else (base, a), bounds=bounds,
                     lines=[line, *extensions], clear=clear, short=short, side=side, gap=gap)
 
     def place(self, c, prediction, pattern, default_side, default_gap):
@@ -123,6 +133,36 @@ class Layout:
         entry.update(placed=True, side=result["side"], gap=result["gap"],
                      moved=result["side"] != side or gap != result["gap"], clear=result["clear"])
 
+    def pockets(self):
+        """Dimension the mouth from two orthogonal views and the depth just once."""
+        seen = set()
+        def dimension(view, kind, name, a, b, first=(), second=()):
+            vertical = kind == "pocket_depth"
+            i = int(vertical)
+            axis = AXES[view][i]
+            key = (view, axis, a, b)
+            if key in seen:
+                return
+            seen.add(key)
+            c = dict(view=view, i=i, axis=axis, kind=kind, label=f"{VIEW[view]} {axis} · 凹槽{name}",
+                     a=a, b=b, value=round(b-a, 6), first=first, second=second)
+            prediction = dict(selected=True, votes=0, score=None, side=None, gap=None, reason="凹槽實測")
+            self.place(c, prediction, "<>", "right" if vertical else "top", 13)
+
+        pockets = self.data.get("pockets", [])
+        for pocket in pockets:
+            for view, axis, name in (("front", "x", "長度"), ("right", "y", "寬度")):
+                lo, hi = pocket[axis+"min"], pocket[axis+"max"]
+                # At the mouth these extension lines continue the two walls in
+                # the hidden-line projection, independent of the corner radius.
+                dimension(view, "pocket_span", name, lo, hi)
+                dimension(view, "pocket_offset", "定位", 0, lo)
+            floor = pocket["floor"]
+            anchors = [(pocket[k], floor) for k in ("xmin", "xmax")]
+            dimension("front", "pocket_depth", "深度", floor, pocket["top"], anchors)
+        if len(pockets) > 1:
+            self.data["warnings"].append("多處凹槽可能共用投影位置，請核對各槽定位、深度及剖面。")
+
     def arrange(self, projected, patterns):
         # Always keep X, Y, Z in this order for DXF round-trip checks.
         required = {}
@@ -150,9 +190,10 @@ class Layout:
         for axis, pattern in zip("XYZ", patterns):
             _, c, prediction = required[axis]
             self.place(c, prediction, pattern, "left" if c["i"] else "top", 15 if c["i"] else 14)
+        self.pockets()
         # Reviewed choices have priority over heuristic references in the same lane.
         for c, prediction in sorted(optional, key=lambda cp: -int(bool(cp[1]["votes"]))):
             self.place(c, prediction, "(<>)", "right" if c["i"] else "bottom", 13)
         if any(not r["placed"] and "空間不足" in r["reason"] for r in self.log):
-            self.data["warnings"].append("部分參考尺寸無足夠空間，請核對標註決策與孔表。")
+            self.data["warnings"].append("部分尺寸無足夠空間，請核對標註決策與原始模型。")
         layout_choices.render(self)

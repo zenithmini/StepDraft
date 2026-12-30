@@ -117,7 +117,7 @@ def render(layout):
     for (c, entry, pattern, initial), p in zip(layout.placed, chosen):
         if p["gap"] != initial["gap"]:
             entry.update(gap=p["gap"], moved=True)
-        layout.sheet.dim(*p["points"], p["base"], bool(c["i"]), pattern)
+        layout.sheet.dim(*p["points"], p["base"], bool(c["i"]), pattern, location=p["location"])
 
 
 def eligible(base, m):

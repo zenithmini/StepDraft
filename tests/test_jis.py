@@ -37,7 +37,9 @@ class JisDraft(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             doc = make_sheet(shape,report,Path(tmp)/"drawing.dxf")
         self.assertEqual(report["plot_scale"],0.5)
-        self.assertEqual(report["callouts"][0]["text"],"4×⌀9 ⌴⌀14 ↧6")
+        self.assertEqual(report["callouts"][0]["text"],"4−⌀9 ⌴⌀14 ↧6")
+        self.assertCountEqual([e.plain_text() for e in doc.modelspace().query('TEXT[layer=="HOLE-CALL"]')],
+                              ["4−Ø9", "Ø14", "6"])
         self.assertEqual(doc.dimstyles.get("JIS-MM").dxf.dimscale,2)
         self.assertEqual(doc.modelspace().query("DIMENSION")[0].get_measurement(),240)
 
@@ -59,7 +61,10 @@ class JisDraft(unittest.TestCase):
                 self.assertTrue({("DIM",.25),("CENTER",.25),("HIDDEN",.25),
                                  ("PROFILE",.5),("FRAME",.5)}.issubset(widths))
         self.assertEqual(set(g["text"] for g in data["callouts"]),
-                         {"4×⌀9","2×⌀6 ↧10","⌀32"})
+                         {"4−⌀9","2−⌀6 ↧10","⌀32"})
+        self.assertCountEqual([e.plain_text() for e in doc.modelspace().query('TEXT[layer=="HOLE-CALL"]')],
+                              ["4−Ø9", "2−Ø6", "10", "Ø32"])
+        self.assertIn("(120 × 80 × 16)", [e.plain_text() for e in doc.modelspace().query("TEXT")])
         self.assertEqual(set(e.dxf.layer for e in doc.modelspace()),LAYERS)
         self.assertEqual(len({doc.layers.get(k).dxf.color for k in LAYERS}),11)
         self.assertEqual(doc.layers.get("PROFILE").dxf.lineweight,50)
@@ -70,7 +75,7 @@ class JisDraft(unittest.TestCase):
             self.assertEqual([tag.value for tag in tags if tag.code==49],pattern)
         style = doc.dimstyles.get("JIS-MM").dxf
         self.assertEqual((style.dimtxt,style.dimdsep,style.dimtad),(3.5,46,1))
-        self.assertIn("4×R8",[e.text for d in doc.modelspace().query("DIMENSION")
+        self.assertIn("4−R8",[e.text for d in doc.modelspace().query("DIMENSION")
                                for e in d.virtual_entities() if e.dxftype()=="MTEXT"])
         self.assertEqual(len(doc.modelspace().query('SOLID[layer=="HOLE-CALL"]')),3)
         self.assertEqual(len(doc.modelspace().query('CIRCLE[layer=="TEXT"]')),2)

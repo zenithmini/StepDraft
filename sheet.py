@@ -10,7 +10,7 @@ from ezdxf.enums import TextEntityAlignment
 
 from model import UV, VIEWS, FAMILIES, drawing_name, number
 from projection import project
-from placement import Layout
+from placement import Layout, intersects
 from callouts import annotate_bores
 
 # Layer -> CAD index, plotted weight (hundredths of mm), print colour.
@@ -111,11 +111,12 @@ class Sheet:
         self.m.add_text(str(text), height=h/self.scale, dxfattribs=attrs).set_placement(
             self.pt(x, y), align=align)
 
-    def dim(self, a, b, base, vertical=False, pattern="<>"):
+    def dim(self, a, b, base, vertical=False, pattern="<>", *, location=None):
         if dist(a, b) < 1e-6:
             return
         obj = self.m.add_linear_dim(base=self.pt(*base), p1=self.pt(*a), p2=self.pt(*b),
                                     angle=90 if vertical else 0, dimstyle=STYLE, text=pattern,
+                                    location=self.pt(*location) if location else None,
                                     dxfattribs={"layer":"DIM"})
         obj.render()
         self.finish_dim(obj)
@@ -288,15 +289,72 @@ class Sheet:
             return "%%c<>" if axis==axis_name and abs(od-length)<1e-5 else "<>"
         ref = axis in ("X","Z") and abs(od-d)<1e-5
         self.round_corners = self.corner_radius(projected["top"])
+        pocket_notes = []
+        for pocket in data.get("pockets", []):
+            if pocket["radius"]:
+                note = self.pocket_corner(pocket, projected["top"])
+                if note:
+                    pocket_notes.append(note)
+                else:
+                    data["warnings"].append("凹槽內圓角標註空間不足，請核對 R"+number(pocket["radius"])+"。")
         Layout(self, data).arrange(projected, (pattern("Z", w), "(<>)" if ref else "<>", pattern("X", h)))
         if self.round_corners:
             p, r = self.round_corners
-            dim = self.m.add_radius_dim(center=self.pt(*p), radius=r, location=self.pt(x+w+9,y+d+9),
-                                        text="4×<>", dimstyle=STYLE, dxfattribs={"layer":"DIM"})
-            dim.render()
-            self.finish_dim(dim)
-
+            self.corner_note(p, r, (x+w+9, y+d+9))
+        for note in pocket_notes:
+            self.corner_note(*note)
         self.turned_dimensions(data)
+
+    def pocket_corner(self, pocket, top):
+        """Find room beside a visible pocket arc, clear of hole labels and rims."""
+        x, y, w, h = self.views["top"]
+        r, scale = pocket["radius"], self.scale
+        pen = self.doc.dimstyles.get(STYLE).dxf
+        half = pen.dimtxt * len("4−R"+number(r)) / 2
+        rings = [(x+c.points[0][0]*scale, y+c.points[0][1]*scale, c.radius*scale)
+                 for c in top if c.kind == "CIRCLE" and not c.hidden]
+        avoid = list(self.label_boxes)
+        for u,v,rad in rings:
+            reach = rad+2
+            avoid.append((u-reach, v-reach, u+reach, v+reach))
+        for line in self.m.query('LINE[layer=="HOLE-CALL"]'):
+            a, b = line.dxf.start*scale, line.dxf.end*scale
+            avoid.append((min(a.x,b.x), min(a.y,b.y), max(a.x,b.x), max(a.y,b.y)))
+        # Prefer an internal leader. At small scales allow the text to sit above
+        # the view and reserve it before the linear dimension layout is solved.
+        for outside, angles in ((False, (45, 55, 35, 65, 25)), (True, (70, 60, 80))):
+            for sx,sy in ((-1,1), (1,1), (-1,-1), (1,-1)):
+                if outside and sy < 0:
+                    continue
+                u = pocket["xmin" if sx < 0 else "xmax"] - sx*r
+                v = pocket["ymin" if sy < 0 else "ymax"] - sy*r
+                cx,cy = x+u*scale, y+v*scale
+                for angle in angles:
+                    dx,dy = sx*cos(angle*pi/180), sy*sin(angle*pi/180)
+                    offset = r*scale + pen.dimasz + half
+                    if outside:
+                        offset = max(offset, (y+h+2-cy)/dy + half)
+                    px,py = cx+dx*offset, cy+dy*offset
+                    # Dimension text sits on the upright side of the leader.
+                    points = [(cx+dx*r*scale,cy+dy*r*scale)]
+                    for along in (-half, half):
+                        for above in (0, pen.dimtxt+pen.dimgap):
+                            points.append((px+dx*along-sx*dy*above, py+dy*along+sx*dx*above))
+                    xs,ys = zip(*points)
+                    bounds = min(xs),min(ys),max(xs),max(ys)
+                    if (min(xs) < x+1 or max(xs) > x+w-1 or min(ys) < y+1 or
+                            max(ys) > (min(283,y+h+21) if outside else y+h-1)):
+                        continue
+                    if not any(intersects(bounds, box, .9) for box in avoid):
+                        self.label_boxes.append(bounds)
+                        return (cx,cy), r, (px,py)
+
+    def corner_note(self, center, radius, location):
+        obj = self.m.add_radius_dim(center=self.pt(*center), radius=radius,
+                                    location=self.pt(*location), text="4−<>",
+                                    dimstyle=STYLE, dxfattribs={"layer":"DIM"})
+        obj.render()
+        self.finish_dim(obj)
 
     def corner_radius(self, top):
         x, y, w, d = self.views["top"]
@@ -343,12 +401,29 @@ class Sheet:
             if abs(b-x-w)<1e-5 and size<h-1e-5:
                 self.dim((b,top-size), (b,top), (b+13,top), True, "%%c<>")
 
+    def pocket_edges(self, pockets):
+        """Paper bounds for keeping hole IDs off the pocket sides and corners."""
+        x,y,_,_ = self.views["top"]
+        for p in pockets:
+            xs = [x + p[k]*self.scale for k in ("xmin","xmax")]
+            ys = [y + p[k]*self.scale for k in ("ymin","ymax")]
+            r = p["radius"]*self.scale
+            for u in xs:
+                yield u,ys[0],u,ys[1]
+            for v in ys:
+                yield xs[0],v,xs[1],v
+            if r:
+                for u in (xs[0]+r, xs[1]-r):
+                    for v in (ys[0]+r, ys[1]-r):
+                        yield u-r,v-r,u+r,v+r
+
     def centers(self, data, projected):
         # A coordinated table uses a common ID for concentric bore stages.
         groups = defaultdict(list)
         for row in data["holes"]:
             groups[row["id"]].append(row)
         taken = []
+        pocket_edges = list(self.pocket_edges(data.get("pockets", [])))
         other_views = set()
         for tag, rows in groups.items():
             r = rows[0]
@@ -369,12 +444,13 @@ class Sheet:
                 segment = ((a+low,z),(a+high,z)) if axis==u else ((z,b+low),(z,b+high))
                 other_views.add(tuple(tuple(round(k,5) for k in p) for p in segment))
             if tag in {s["id"] for s in data["holes"][:14]}:
-                self.tag(px,py,radius,(x,y,w,h),tag,taken,groups,view,projected[view])
+                self.tag(px,py,radius,(x,y,w,h),tag,taken,groups,view,projected[view],
+                         pocket_edges if view == "top" else ())
         for p,q in sorted(other_views):
             self.line(p,q,"CENTER")
         return taken
 
-    def tag(self, x,y,r,box,tag,taken,groups,view,curves):
+    def tag(self, x,y,r,box,tag,taken,groups,view,curves,edges):
         a,b,w,h = box
         # Prefer tags inside the view and away from other holes or labels.
         avoid = [(a+row["u"]*self.scale,b+row["v"]*self.scale,row["diameter"]*self.scale/2)
@@ -385,6 +461,8 @@ class Sheet:
             dx,dy = cos(angle*pi/180), sin(angle*pi/180)
             q = x+dx*(r+gap), y+dy*(r+gap)
             if not (a+5<q[0]<a+w-5 and b+3<q[1]<b+h-3):
+                continue
+            if any(intersects((q[0]-3.5,q[1]-1.6,q[0]+3.5,q[1]+1.6), line) for line in edges):
                 continue
             if any(dist(q,(u,v))<rad+5.5 for u,v,rad in avoid):
                 continue
