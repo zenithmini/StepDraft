@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from layout_choices import STRATEGIES
+import preferences
 
 NAMES = {"SPACE": "文字留白", "LINES": "縮短界線", "BALANCE": "均衡配置"}
 FEEDBACK = {"GAP": "加大文字淨距", "TRIM": "減少交叉或縮短尺寸界線"}
@@ -49,7 +50,7 @@ def parse_decision(answer, allowed):
     return None
 
 
-def catalogue(data):
+def catalogue(data, profile=None):
     if (set(data) != {"grades", "rounds"} or type(data["rounds"]) is not int
             or data["rounds"] not in (1, 2) or not isinstance(data["grades"], dict)):
         raise ValueError("請重新預覽雙 AI 協作內容。")
@@ -65,7 +66,7 @@ def catalogue(data):
             raise ValueError("排版評估格式不符。")
         values = "、".join(label + DIRECTIONS[c] for label, c in zip(LEVELS, g))
         lines.append(f"{key}（{NAMES[key]}）{values}")
-    info = SCOPE + "\n本機候選方案相對原圖的變化（最優可並列）\n" + "\n".join(lines)
+    info = SCOPE + preferences.instructions(profile or {}) + "\n本機候選方案相對原圖的變化（最優可並列）\n" + "\n".join(lines)
 
     def draw(previous="", feedback=""):
         choices = [k for k in codes if k != previous]
@@ -91,8 +92,9 @@ def catalogue(data):
 
 
 class Dialogue:
-    def __init__(self, data):
-        self.groups = catalogue(data)
+    def __init__(self, data, profile=None):
+        self.version = preferences.version(profile or {})
+        self.groups = catalogue(data, profile)
         self.step = 0
         self.key = ""
         self.draft = ""

@@ -38,9 +38,14 @@ def convert(source, folder, orientation="auto", *, name=None, dwg=True, use_libr
     if use_library:
         from learning import update, database
         from engineering import examples
+        import preferences
         library = update("list", {"family": report["family"]})
         report["dimension_style"] = library["style"]
         report["standards"] = library["rules"]
+        profile = preferences.active()
+        if profile:
+            report["dimension_preferences"] = profile
+            report["_preferences"] = dict(profile)
         if orientation == "auto":
             with database() as db:
                 report["_training"] = list(examples(db, report["family"]))

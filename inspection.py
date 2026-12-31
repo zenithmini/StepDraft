@@ -11,6 +11,7 @@ import re
 import secrets
 from time import monotonic
 
+import preferences
 from duet import parse_decision
 from machining import store
 
@@ -54,14 +55,23 @@ def evidence(folder, snapshot, data, template, previous=None):
     targets.update(f"P{i+1:02}" for i in range(len(meta["pockets"])))
     # Geometry, revision, frame, source and learned style must remain identical.
     fixed = {key: meta.get(key) for key in ("name", "size", "orientation", "rotations_deg", "frame",
-             "holes", "pockets", "machining", "layers", "dimension_style", "layout_options")}
+             "holes", "pockets", "machining", "layers", "dimension_style", "dimension_preferences", "layout_options")}
     fixed["dimensions"] = [{k: v for k, v in row.items() if k not in ("gap", "moved", "placed", "clear", "side", "reason")}
                            for row in meta["dimension_plan"]]
+    profile = preferences.validate(meta.get("dimension_preferences", {}))
+    checks = meta.get("preference_checks", {})
+    for key in profile:
+        if key in checks.get("review", []):
+            audit["findings"].append(dict(kind="DIM", target="ALL", level="check", preference=True,
+                detail="請人工核對尺寸偏好，排版或幾何可能限制套用。" + preferences.label(key, profile[key])))
+        elif key in checks.get("applied", []):
+            audit["findings"].append(dict(kind="DIM", target="ALL", level="info",
+                detail="本機已核對偏好。" + preferences.label(key, profile[key])))
     fingerprint = sha256(compact([snapshot["key"], snapshot["revision"], fixed]).encode())
     fingerprint.update(template or b"")
     placed = frozenset(i for i, r in enumerate(meta["dimension_plan"]) if r["placed"])
     snapshot["inspection"] = dict(audit=audit, images=png, targets=targets, grades=data["grades"], placed=placed,
-                                  fingerprint=fingerprint.hexdigest(), prior=previous)
+                                  fingerprint=fingerprint.hexdigest(), prior=previous, profile=profile)
     if "redraw" in meta:
         data["redraw"] = meta["redraw"]
 
@@ -117,7 +127,7 @@ def interpret(reply, context):
         if target not in context["targets"]:
             raise ValueError("GPT 指定了模型中不存在的特徵編號，請核對孔表與工法明細。")
         issues.append(dict(kind=kind, target=target, detail=detail))
-    errors = [r for r in context["audit"]["findings"] if r["level"] == "error" or r.get("missing")]
+    errors = [r for r in context["audit"]["findings"] if r["level"] == "error" or r.get("missing") or r.get("preference")]
     message = ""
     if code == "PASS" and (issues or errors or context["audit"]["facts"].get("omitted")):
         code = "STOP"
@@ -134,11 +144,11 @@ def interpret(reply, context):
     return dict(decision=code, findings=issues, message=message, actions=actions, targets=targets, focus=focus)
 
 
-def grok_prompt(grades, decision=None):
+def grok_prompt(grades, decision=None, profile=None):
     options = compact(dict(BASE="===", **grades))
     task = ("{已核對的類別、特徵編號及退修代碼}" if decision is None else
             compact({k: decision[k] for k in ("actions", "focus", "decision") if k in decision}))
-    return GROK + "可選方案 " + options + "\n退修項目 " + task
+    return GROK + preferences.instructions(profile or {}) + "可選方案 " + options + "\n退修項目 " + task
 
 
 def plan(reply, decision, context):
@@ -173,16 +183,20 @@ def _get(jobs, source):
         raise ValueError("3D 審圖資料已過期，請重新載入零件。")
     if not job["demo"] and store.load(job["key"])["revision"] != job["revision"]:
         raise ValueError(RELOAD)
-    return job["inspection"]
+    context = job["inspection"]
+    if "profile" in context and context["profile"] != preferences.active():
+        raise ValueError(preferences.STALE)
+    return context
 
 
 def _preview(context):
     body = context["audit"]
     # The image and prompt shown in the preview are the exact bytes/text sent.
-    prompt = GUIDE + compact(body)
+    profile = context.get("profile", {})
+    prompt = preferences.instructions(profile) + GUIDE + compact(body)
     if len(prompt) > 32000:
         raise ValueError("審圖資料超過單次上限，請先分件或核對工法明細。")
-    return dict(prompt=prompt, grok=grok_prompt(context["grades"]), findings=body["findings"],
+    return dict(prompt=prompt, grok=grok_prompt(context["grades"], profile=profile), findings=body["findings"],
                 images=["data:image/png;base64," + b64encode(b).decode() for b in context["images"]])
 
 
@@ -241,7 +255,7 @@ class Inspections:
             elif action == "plan" and set(data) == {"id", "ticket"}:
                 session, context = self._consume(key, data["ticket"], action, jobs)
                 provider = "grok"
-                prompt = grok_prompt(context["grades"], session["decision"])
+                prompt = grok_prompt(context["grades"], session["decision"], context.get("profile"))
             else:
                 raise ValueError("無效的審圖操作，請重新預覽。")
             methods = review.status()["methods"]

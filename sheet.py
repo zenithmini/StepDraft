@@ -60,8 +60,11 @@ def locations(size, scale):
 
 
 class Sheet:
-    def __init__(self, size, *, dim_aci=150, dim_height=3.5, rules=None):
+    def __init__(self, size, *, dim_aci=150, dim_height=3.5, rules=None, preferences=None):
         rules = rules or {}
+        self.preferences = preferences or {}
+        self.quantity_separator = self.preferences.get("separator", "−")
+        self.preference_checks = {}
         self.scale = choose_scale(size)
         self.views = locations(size, self.scale)
         self.label_boxes = []
@@ -86,6 +89,10 @@ class Sheet:
             dimlunit=2, dimtmove=1, dimtofl=0, dimcen=0, dimclrd=256, dimclre=256, dimclrt=256,
         )
         attrs.update(rules.get("dimensions", {}))
+        # Local PDF preferences override only the two paper-space style fields.
+        for key, attr in (("gap", "dimexo"), ("overrun", "dimexe")):
+            if key in self.preferences:
+                attrs[attr] = self.preferences[key]
         doc.dimstyles.new(STYLE, dxfattribs=attrs)
         doc.header["$DIMSTYLE"] = STYLE
         doc.set_modelspace_vport(height=309/self.scale, center=self.pt(210, 148.5))
@@ -94,6 +101,61 @@ class Sheet:
 
     def pt(self, x, y):
         return x / self.scale, y / self.scale
+
+    def check_preferences(self, doc, data):
+        """Report only applicable rules, using DXF read-back and placement decisions."""
+        pen = doc.dimstyles.get(STYLE).dxf
+        self.preference_checks["gap"] = pen.dimexo == self.preferences.get("gap")
+        self.preference_checks["overrun"] = pen.dimexe == self.preferences.get("overrun")
+        space = doc.modelspace()
+        if "separator" in self.preferences:
+            labels = {e.plain_text() for e in space.query("TEXT")
+                      if e.dxf.layer == data["layers"]["HOLE-CALL"]["name"]}
+            matches = []
+            for group in data["callouts"]:
+                count = len(group["ids"])
+                if count > 1:
+                    text = group["text"].split()[0].replace("⌀", "Ø")
+                    matches.append(text.startswith(f"{count}{self.quantity_separator}Ø") and text in labels)
+            matches.extend(d.dxf.text == "4"+self.quantity_separator+"<>"
+                           for d in space.query("DIMENSION") if d.dimtype == 4)
+            if matches:
+                self.preference_checks["separator"] = all(matches)
+        if "center" in self.preferences:
+            self.check_center_starts(space, data["holes"])
+        if self.preferences.get("pockets") and data.get("pockets"):
+            complete = all(r["placed"] for r in data["dimension_plan"] if r["kind"].startswith("pocket_"))
+            self.preference_checks["pockets"] = complete and not any(w.startswith("凹槽內圓角") for w in data["warnings"])
+        keys = self.preference_checks.keys() & self.preferences.keys()
+        return {"applied": sorted(k for k in keys if self.preference_checks[k]),
+                "review": sorted(k for k in keys if not self.preference_checks[k])}
+
+    def check_center_starts(self, space, holes):
+        # Shared extensions may belong to either dimension in a chain.
+        starts = set()
+        expected = set()
+        centres = {}
+        for hole in holes:
+            x, y = self.views[VIEWS[hole["axis"]]][:2]
+            p = tuple(round(v/self.scale + round(k, 5), 5)
+                      for v, k in ((x, hole["u"]), (y, hole["v"])))
+            centres[p] = self.center_reaches[hole["id"]]/self.scale
+        for dim in space.query("DIMENSION"):
+            if dim.dimtype != 0:
+                continue
+            j = 0 if dim.dxf.angle == 90 else 1
+            starts.update((j, *tuple(e.dxf.start.round(5))[:2])
+                          for e in dim.virtual_entities() if e.dxftype() == "LINE"
+                          and abs(e.dxf.start[1-j] - e.dxf.end[1-j]) < 1e-6)
+            for pt in (dim.dxf.defpoint2, dim.dxf.defpoint3):
+                reach = centres.get(tuple(pt.round(5))[:2])
+                if reach is not None:
+                    p = [pt.x, pt.y]
+                    if self.preferences["center"] == "mark":
+                        p[j] += reach if dim.dxf.defpoint[j] > pt[j] else -reach
+                    expected.add((j, round(p[0], 5), round(p[1], 5)))
+        if expected:
+            self.preference_checks["center"] = expected <= starts
 
     def line(self, a, b, layer="TABLE"):
         self.m.add_line(self.pt(*a), self.pt(*b), dxfattribs={"layer": layer})
@@ -334,7 +396,7 @@ class Sheet:
         x, y, w, h = self.views["top"]
         r, scale = pocket["radius"], self.scale
         pen = self.doc.dimstyles.get(STYLE).dxf
-        half = pen.dimtxt * len("4−R"+number(r)) / 2
+        half = pen.dimtxt * len("4"+self.quantity_separator+"R"+number(r)) / 2
         rings = [(x+c.points[0][0]*scale, y+c.points[0][1]*scale, c.radius*scale)
                  for c in top if c.kind == "CIRCLE" and not c.hidden]
         avoid = list(self.label_boxes)
@@ -375,7 +437,7 @@ class Sheet:
 
     def corner_note(self, center, radius, location):
         obj = self.m.add_radius_dim(center=self.pt(*center), radius=radius,
-                                    location=self.pt(*location), text="4−<>",
+                                    location=self.pt(*location), text="4"+self.quantity_separator+"<>",
                                     dimstyle=STYLE, dxfattribs={"layer":"DIM"})
         obj.render()
         self.finish_dim(obj)
@@ -502,9 +564,12 @@ class Sheet:
 
 
 def make_sheet(shape, data, path: Path, frame="standard"):
+    preferences = data.pop("_preferences", {})
+    data.pop("preference_checks", None)
     style = data.get("dimension_style", {"aci":150, "height":3.5})
     rules = data.get("standards", {})
-    sheet = Sheet(data["size"], dim_aci=style["aci"], dim_height=style["height"], rules=rules)
+    sheet = Sheet(data["size"], dim_aci=style["aci"], dim_height=style["height"],
+                  rules=rules, preferences=preferences)
     sheet.add_views(shape, data)
     sheet.frame(data, frame)
     data["frame"] = frame if frame in ("standard","none") else "custom"
@@ -537,4 +602,6 @@ def make_sheet(shape, data, path: Path, frame="standard"):
     measures = [d.get_measurement() for d in doc.modelspace().query("DIMENSION")]
     if len(measures)<3 or any(abs(n-m)>.0001 for n,m in zip(measures,data["size"])):
         raise ValueError("圖面尺寸與實體外形不一致。")
+    if preferences:
+        data["preference_checks"] = sheet.check_preferences(doc, data)
     return doc

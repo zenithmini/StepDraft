@@ -76,6 +76,8 @@ def check_installation():
 
 
 def serve(connect=False, portal=None):
+    if portal is None:  # Keep personal defaults out of separate PDM account libraries.
+        app.preferences.start_desktop()
     portal = portal or pdm.Portal()
     from cloud import Review
     review = Review()

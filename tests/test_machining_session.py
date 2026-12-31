@@ -172,3 +172,63 @@ class ReviewSession(unittest.TestCase):
             self.assertEqual(len(report["recovered_dimensions"]), 2)
             self.assertNotIn("定位漏標", str(report))
             self.assertTrue(all(r["placed"] for r in report["dimension_plan"] if r["kind"].startswith("pocket_")))
+
+    def test_pdf_preferences_follow_the_approved_visual_redraw(self):
+        import cli_review
+        import cloud
+        import pymupdf
+
+        review = self.server.review = cloud.Review()
+        self.addCleanup(review.close)
+        review.accounts._state = {p: ("signed_in", "") for p in ("codex", "grok")}
+        with pymupdf.open() as doc:
+            page = doc.new_page()
+            for i, text in enumerate(("孔數用乘號", "尺寸界線間隙 0.85 mm", "私人備註 ABC987")):
+                page.add_text_annot((80, 120+i*40), text)
+            pdf = doc.tobytes()
+        route = "/ai/preferences/"
+        headers = {"Content-Type": "application/pdf"}
+        self.request(route+"import", pdf, expected=403, **headers, **{"X-PDM-Session": "invalid"})
+        self.request(route+"import?path=ignored", pdf, expected=400, **headers)
+        self.request(route+"list", {"rules": {"gap": 1}}, expected=422)
+        state = self.request(route+"import", pdf, **headers)
+        self.assertEqual(len(state["rules"]), 2)
+        self.assertNotIn("ABC987", str(state))
+        self.assertFalse(self.request(route+"import", pdf, **headers)["changed"])
+        source = (EXAMPLES/"sample.step").read_bytes()
+        url = f"/ai/frame?name=hidden.step&mode=standard&size={len(source)}&review=demo"
+        binary = {"Content-Type":"application/octet-stream"}
+        base = self.request(url, source+b"-", **binary)
+        self.assertEqual(base["preference_version"], state["version"])
+        self.assertEqual(base["preference_count"], 2)
+        flow = "/ai/inspect/"
+        preview = self.request(flow+"preview", {"source": base["machining"]["ticket"]})
+        for prompt in (preview["prompt"], preview["grok"]):
+            self.assertIn("乘號", prompt)
+            self.assertIn("0.85 mm", prompt)
+            self.assertNotIn("ABC987", prompt)
+            self.assertNotIn("hidden.step", prompt)
+        def answer(provider, prompt, *, images=()):
+            if provider == "codex":
+                self.assertEqual(prompt, preview["prompt"])
+                return '{"decision":"REDRAW","findings":[{"kind":"DIM","target":"P01","detail":"核對尺寸"}]}'
+            self.assertEqual(provider, "grok")
+            self.assertIn("乘號", prompt)
+            self.assertIn("0.85 mm", prompt)
+            self.assertNotIn("ABC987", prompt)
+            return '{"layout":"LINES","actions":["DIM"]}'
+        key = preview["id"]
+        with patch("cli_review.auth_status", return_value="signed_in"), patch("cli_review.ask", side_effect=answer):
+            check = self.request(flow+"check", dict(id=key, ticket=preview["ticket"], confirmed=True, redraw=True))
+            plan = self.request(flow+"plan", dict(id=key, ticket=check["ticket"]))
+        binary["X-StepDraft-Plan"] = key+"."+plan["ticket"]
+        updated = self.request(url+"&layout=LINES", source+b"-", **binary)
+        archive = base64.b64decode(updated["files"]["zip"].split(",")[1])
+        with ZipFile(io.BytesIO(archive)) as files:
+            report = json.loads(files.read("hidden.json"))
+            self.assertEqual(report["dimension_preferences"], {"separator":"×","gap":.85})
+            self.assertEqual(report["preference_checks"], {"applied":["gap","separator"], "review":[]})
+            self.assertNotIn("ABC987", str(report))
+            self.assertTrue(any("×" in x["text"] for x in report["callouts"]))
+        self.request(route+"remove", dict(id=state["imports"][0]["id"]))
+        self.request(flow+"preview", {"source": updated["machining"]["ticket"]}, expected=422)

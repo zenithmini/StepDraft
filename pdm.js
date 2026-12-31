@@ -14,6 +14,7 @@
         <button id="pdm-source" aria-pressed="true">CP-PDM</button>
         <button id="pdm-local" aria-pressed="false">指定資料夾</button>
         <button id="pdm-library" aria-expanded="false">已學規範</button>
+        <button id="pdm-preferences" aria-haspopup="dialog" aria-controls="preferences-dialog">PDF 批註學習</button>
       </div>
       <section id="pdm-profiles" hidden></section>
       <div id="pdm-work">
@@ -490,7 +491,7 @@
   // Keep document-wide STEP drop handlers from replacing a part during approval.
   for(const name of ['dragenter','dragover','drop']){
     document.addEventListener(name,event=>{
-      if(dialog.open){event.preventDefault();event.stopImmediatePropagation();}
+      if(dialog.open&&!$('preferences-dialog').open){event.preventDefault();event.stopImmediatePropagation();}
     },true);
   }
 })();

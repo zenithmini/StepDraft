@@ -149,7 +149,7 @@ def annotate_bores(sheet, data, projected, avoid):
     data["callouts"] = []
     for rows in _groups(data["holes"]):
         row = rows[0]
-        count = f"{len(rows)}−" if len(rows)>1 else ""
+        count = f"{len(rows)}{sheet.quantity_separator}" if len(rows)>1 else ""
         diameter = number(row["diameter"])
         depth = number(row["depth"]) if row["kind"] in ("BLIND","BORE") else None
         pilot = number(row["pilot"]) if row["pilot"] else None

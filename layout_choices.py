@@ -75,6 +75,7 @@ def _chains(placed):
 
 def _optimize(layout, fixed, mode, original):
     plan = list(original)
+    compact = layout.sheet.preferences.get("compact")
     spaces = [_space(p, original, fixed) for p in original]
     for group in sorted(_chains(layout.placed), key=lambda g: min(spaces[i] for i in g)):
         rows = [layout.placed[i] for i in group]
@@ -96,13 +97,16 @@ def _optimize(layout, fixed, mode, original):
             if mode == "SPACE":
                 return crosses, -space, length
             if mode == "LINES":
-                return crosses, -min(space, 2), length
+                return crosses, -min(space, 1.5 if compact else 2), length
             return crosses, length - 4*min(space, 5), -space
 
         def candidates():
             yield [original[i] for i in group]
             c, _, _, initial = rows[0]
-            for gap in range(9, 31):
+            # Respect the requested short baselines in every redesign. A
+            # wider lane is retained where the first pass needed clearance.
+            limit = max(10, initial["gap"]) if compact else 30
+            for gap in range(9, int(limit)+1):
                 # Keep nested dimensions in their existing order.
                 if any(c["view"] == other["view"] and initial["side"] == q["side"] and
                        (initial["gap"]-q["gap"])*(gap-q["gap"]) < 0

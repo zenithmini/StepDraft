@@ -53,7 +53,7 @@ const duet=(()=>{
     el('start').disabled=true;
     status('正在本機整理訊息…');
     try{
-      const data=await post('preview',{grades:original.grades,rounds:Number(el('limit').value)});
+      const data=await post('preview',{grades:original.grades,rounds:Number(el('limit').value),version:original.preference_version});
       if(epoch!==step||!dialog.open)return;
       receipt=data;
       for(const [i,group] of data.groups.entries()){
@@ -120,7 +120,7 @@ const duet=(()=>{
   // Compare the regenerated drawing locally. Only the selected dimension offsets may change.
   function identity(d){
     const dims=d.dimension_plan.map(({gap,moved,...fixed})=>fixed);
-    return JSON.stringify([d.name,d.frame,d.size,d.hole_count,d.bore_types,d.layers,d.style,d.layout_options,dims]);
+    return JSON.stringify([d.name,d.frame,d.size,d.hole_count,d.bore_types,d.layers,d.style,d.preference_version,d.layout_options,dims]);
   }
   async function redraw(code){
     const job=frameJob(current,orientation,code);

@@ -6,6 +6,7 @@ from cad_runtime import cad_python
 from machining import session as shop
 import learning
 import inspection
+import preferences
 from layout_choices import STRATEGIES, grades
 import libredwg_tools
 import references
@@ -45,6 +46,8 @@ def results(folder):
     data["layout"] = meta.get("layout", "BASE")
     data["layout_options"] = meta.get("layout_options", {})
     data["grades"] = grades(data["layout_options"])
+    data["preference_version"] = preferences.version(meta.get("dimension_preferences", {}))
+    data["preference_count"] = len(meta.get("dimension_preferences", {}))
     data["style"] = meta.get("dimension_style", learning.DEFAULT)
     data["bore_types"] = dict(Counter(h["kind"] for h in meta.get("holes", [])))
     data["preview"] = data_url(info.with_suffix(".svg"))
@@ -173,7 +176,7 @@ class Service(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route in ("/","/index.html"):
             return self.respond((ROOT/"index.html").read_bytes(),mime="text/html; charset=utf-8")
-        if route in ("/duet.js", "/duet.css", "/inspection.js", "/inspection.css", "/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
+        if route in ("/preferences.js", "/preferences.css", "/duet.js", "/duet.css", "/inspection.js", "/inspection.css", "/decision.js", "/teach.js", "/teach.css", "/pdm.js", "/pdm.css", "/session.js", "/auth.js", "/auth.css"):
             mime = "text/javascript" if route.endswith(".js") else "text/css"
             return self.respond((ROOT/route[1:]).read_bytes(), mime=mime+"; charset=utf-8")
         if route.startswith("/machining/"):
@@ -237,6 +240,18 @@ class Service(BaseHTTPRequestHandler):
         if (action == "frame" or action.startswith("machining/")) and (not portal or not portal.session):
             return self.respond({"error":"請使用本機啟動網址。"},403)
         limit = MAX_BYTES if action == "reference" else 32_768
+        if action.startswith("preferences/"):
+            if not portal or not portal.session:
+                return self.respond({"error":"請從本機啟動網址開啟 StepDraft。"},403)
+            operation = action.removeprefix("preferences/")
+            mime = self.headers.get_content_type()
+            if url.query or not (
+                operation == "import" and mime in ("application/octet-stream", "application/pdf", "text/plain")
+                or operation in ("list", "remove") and mime == "application/json"
+            ):
+                return self.respond({"error":"請選擇帶批註的 PDF 或貼上批註紀錄。"},400)
+            if operation == "import":
+                limit = preferences.LIMIT
         if action == "frame":
             limit = 2 * MAX_BYTES
         if action.startswith("machining/"):
@@ -264,6 +279,18 @@ class Service(BaseHTTPRequestHandler):
             payload = self.rfile.read(int(length))
             if len(payload)!=int(length):
                 return self.respond({"error":"未讀到完整資料。"},400)
+            if action.startswith("preferences/"):
+                if operation == "list":
+                    return self.respond(preferences.update(operation, json.loads(payload)))
+                if not CAPACITY.acquire(blocking=False):
+                    return self.respond({"error":"本機正在出圖，請稍後再變更偏好。"},503)
+                try:
+                    result = preferences.update(operation, payload if operation == "import" else json.loads(payload))
+                    if result["changed"]:
+                        self.server.sample = None
+                    return self.respond(result)
+                finally:
+                    CAPACITY.release()
             if action.startswith("machining/"):
                 if not CAPACITY.acquire(blocking=False):
                     return self.respond({"error":"正在處理其他零件，請稍後重試。"},503)
@@ -405,6 +432,7 @@ if __name__ == "__main__":
         parser.error("此版本只供本機使用。")
     from cloud import Review
     libredwg_tools.prepare()
+    preferences.start_desktop()
     with ThreadingHTTPServer((opts.host,opts.port),Service) as server:
         server.review = Review()
         server.portal = pdm.Portal()

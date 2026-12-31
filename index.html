@@ -266,6 +266,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 <link rel="stylesheet" href="/auth.css">
 <link rel="stylesheet" href="/duet.css">
 <link rel="stylesheet" href="/inspection.css">
+<link rel="stylesheet" href="/preferences.css">
 </head>
 <body>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
@@ -349,6 +350,11 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
       <button id="pick-reference" disabled aria-haspopup="dialog" aria-controls="studio">
         <svg aria-hidden="true"><use href="#i-upload"/></svg>選擇或拖曳 DWG / DXF 參考圖
       </button>
+      <button id="preferences-open" aria-haspopup="dialog" aria-controls="preferences-dialog">
+        <svg aria-hidden="true"><use href="#i-file"/></svg>PDF 批註學習
+        <span id="preferences-badge" hidden></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
       <p id="file-notice" role="status"></p>
     </section>
     <section id="results" aria-labelledby="results-title" hidden>
@@ -421,6 +427,62 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
   </article>
 </main>
 <div id="overlay" hidden></div>
+<dialog id="preferences-dialog" aria-labelledby="preferences-title" aria-describedby="preferences-intro">
+  <div class="dialog-head">
+    <h2 id="preferences-title">PDF 批註學習</h2>
+    <button id="preferences-close" aria-label="關閉批註學習"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div id="preferences-body">
+    <p id="preferences-intro">匯入後，明確的標註習慣會自動套用到本機出圖、GPT 審圖和 Grok 重繪。原始尺寸仍以 STEP 量測為準。</p>
+    <div class="pref-grid">
+      <div>
+        <input id="preferences-file" type="file" accept=".pdf,application/pdf" hidden>
+        <button id="preferences-pick">
+          <svg aria-hidden="true"><use href="#i-upload"/></svg>
+          選擇或拖曳已批註的 PDF
+          <small>上限 16 MiB · 40 頁 · 200 則批註</small>
+        </button>
+        <details id="preferences-paste">
+          <summary>貼上 Codex 批註</summary>
+          <label for="preferences-text">複製包含頁碼、位置和 Comment 的完整區段。</label>
+          <textarea id="preferences-text" autocomplete="off" rows="5" placeholder="# Diff comments:&#10;&#10;## User Comment 1"></textarea>
+          <button id="preferences-learn" disabled>套用批註</button>
+        </details>
+        <p>可讀取便利貼、框選等註解中的文字。如果只有手寫筆跡，或批註已合併到圖面，請先補上文字註解。</p>
+        <p>PDF 和批註原文不會存入學習庫。只有在你核准 AI 審圖或重繪後，才會將適用的規則傳給模型。</p>
+      </div>
+      <div>
+        <h3>目前套用的習慣 <span id="preferences-count"></span></h3>
+        <svg id="preferences-sketch" viewBox="0 0 330 124" aria-label="孔位尺寸與數量符號示意，不代表零件實際尺寸" role="img">
+          <g stroke="#172f41"><path d="M32 13V60H298V13"/><circle cx="104" cy="34" r="12"/><circle cx="235" cy="34" r="12"/></g>
+          <g stroke="#008486" stroke-width="1.1" stroke-dasharray="11 3 3 3">
+            <path d="M104 34V14M104 34V54M104 34H84M104 34H124M235 34V14M235 34V54M235 34H215M235 34H255"/>
+          </g>
+          <g stroke="#174f9b" stroke-width="1.1">
+            <path id="preferences-witnesses"/>
+            <g id="preferences-baseline">
+              <path d="M32 0H235"/>
+              <path fill="#174f9b" d="m32 0 9-2v4ZM104 0l-9-2v4ZM104 0l9-2v4ZM235 0l-9-2v4Z"/>
+            </g>
+          </g>
+          <path d="M114 27l11-10h53" stroke="#a9470c" stroke-width="1.2" transform="translate(0 6)"/>
+          <text id="preferences-quantity" x="128" y="18" fill="#a9470c" stroke="none" font-size="14"/>
+          <text x="294" y="110" text-anchor="end" stroke="none" fill="#526870" font-size="12">示意圖</text>
+        </svg>
+        <div id="preferences-rules"></div>
+      </div>
+    </div>
+    <div id="preferences-records" hidden>
+      <h3>匯入紀錄</h3>
+      <p>同一項偏好以最近一次的明確批註為準。同一批裡互相矛盾的要求會略過。移除紀錄後，會回復先前的設定。</p>
+      <div id="preferences-history"></div>
+    </div>
+  </div>
+  <div class="pref-footer">
+    <span id="preferences-status" role="status" aria-live="polite"></span>
+    <button id="preferences-done">完成</button>
+  </div>
+</dialog>
 <dialog id="machining-view" aria-label="3D 工法審圖"><div></div></dialog>
 <dialog id="inspection" aria-labelledby="inspect-title">
   <div class="dialog-head">
@@ -444,10 +506,10 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
       <div id="inspect-consent">
         <details><summary>核對即將傳送的資料及指令</summary>
           <h3>GPT 收到上方三張圖片與下列文字</h3><pre id="inspect-prompt"></pre>
-          <h3>Grok 只收到退修代碼、類別、編號和排版選項</h3><pre id="inspect-instructions"></pre>
+          <h3>Grok 收到尺寸偏好、退修代碼、類別、編號和排版選項</h3><pre id="inspect-instructions"></pre>
         </details>
-        <label><input type="checkbox" id="inspect-approve">我已確認可將這三張圖片、尺寸、孔位、面色和工法資料傳給 GPT 審圖。</label>
-        <label><input type="checkbox" id="inspect-grok">若 GPT 要求退修，交由 Grok 安排重畫，本機 CAD 產生草稿。</label>
+        <label><input type="checkbox" id="inspect-approve">我已確認可將這三張圖片、尺寸偏好、尺寸、孔位、面色和工法資料傳給 GPT 審圖。</label>
+        <label><input type="checkbox" id="inspect-grok">若 GPT 要求退修，交由 Grok 依尺寸偏好安排重畫，本機 CAD 產生草稿。</label>
         <p>每個服務最多呼叫一次，可能使用帳號額度。原始 STEP、PDF 和 DXF 檔留在本機。</p>
       </div>
     </div>
@@ -486,7 +548,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
         <h3>核准本次雲端訊息</h3>
         <label>上限 <select id="duet-limit"><option value="2">2 輪 · 最多 4 次</option><option value="1">1 輪 · 最多 2 次</option></select></label>
       </div>
-      <p>只送出方案代碼、指標變化及固定審圖意見。圖檔、圖號、實際數值和訓練資料留在本機。請逐項展開核對，確認所有可能的訊息均非機密且公司允許傳送。每步最多送出其中一則，會使用帳號額度。</p>
+      <p>只送出尺寸偏好、方案代碼、指標變化及固定審圖意見。圖檔、批註原文、圖號及工件尺寸留在本機。請逐項展開核對，確認所有可能的訊息均非機密且公司允許傳送。每步最多送出其中一則，會使用帳號額度。</p>
       <div id="duet-groups"></div>
     </div>
     <ol id="duet-log" aria-label="協作紀錄" aria-live="polite"></ol>
@@ -532,7 +594,7 @@ dialog dd {font-weight:400;color:var(--sub);font-size:13px;line-height:1.8;margi
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="dialog-head"><h2 id="guide-title">操作說明</h2><button id="close" aria-label="關閉說明"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <dl>
-    <dt>混合式 AI</dt><dd>STEP 幾何、2D 尺寸對應、標註取捨與圖框都在本機處理。製圖學習只送出逐次確認的通用問題。「Grok 繪圖 · GPT 審圖」須另行核准每一步可能送出的方案比較與固定意見，本機驗證草稿後由您決定是否採用。登入、登出和檢查帳號不會送出製圖資料。連線測試另行確認後只送出「請只回覆 OK。」。</dd>
+    <dt>混合式 AI</dt><dd>STEP 幾何、2D 尺寸對應、標註取捨與圖框都在本機處理。製圖學習只送出逐次確認的通用問題。「Grok 繪圖 · GPT 審圖」須另行核准每一步可能送出的尺寸偏好、方案比較與固定意見，本機驗證草稿後由您決定是否採用。登入、登出和檢查帳號不會送出製圖資料。連線測試另行確認後只送出「請只回覆 OK。」。</dd>
     <dt>保護公司資料</dt><dd>請將程式、圖檔、學習庫與下載目錄放在未同步到雲端的本機位置，停用會讀取網頁的外掛。從 CP-PDM 下載的資料只供本機比對與出圖。學習庫和匯出檔會包含公司資料，請依內規保管。</dd>
     <dt>匯入零件</dt><dd>選擇或拖入一個 STEP 或 STP 檔，限單一實體、40 MB 以內。組立件請先另存個別零件。</dd>
     <dt>3D 工法審圖</dt><dd>點「彩色範例」檢視孔段與研磨面。匯入自己的 STEP 後，按「3D 工法審圖 → 色碼學習」選取文字型 PDF、DXF、DWG 或 CSV，逐項核對再加入規則庫。單件可用「編輯標註」修正。請依「圖面孔號」核對加工圖，3D 座標保留 STEP 原點。返回後下載含工法明細的 PDF 或 ZIP。</dd>
@@ -880,7 +942,12 @@ function downloads(data) {
   }
 }
 function filename(name) { $('filename').textContent=name; $('filename').title=name; }
+function preferenceBadge(count) {
+  $('preferences-badge').hidden=!count;
+  $('preferences-badge').textContent='已學 '+count+' 項';
+}
 function display(data) {
+  preferenceBadge(data.preference_count);
   showMachining(data);
   teaching.loaded(data);
   loadLayers(data.preview, data.layers);
@@ -1032,6 +1099,9 @@ async function convert(file,layout="BASE") {
     if(!controller.signal.aborted)frameControls(false);
   }
 }
+document.addEventListener('preferences-changed',()=>{
+  if(activeSheet)convert(current);
+});
 $('pick').onclick = ()=>$('input').click();
 $('input').onchange = e=>{
   const file=e.target.files[0];
@@ -1089,7 +1159,7 @@ document.addEventListener('drop',e=>{
   }else if(/\.(step|stp)$/i.test(files[0].name)){
     convert(files[0]);
   }else{
-    notice.textContent='請選擇 STEP / STP 零件或 DWG / DXF 參考圖。';
+    notice.textContent='請選擇 STEP / STP 零件或 DWG / DXF 參考圖。含批註的 PDF 請用「PDF 批註學習」匯入。';
   }
 });
 $('help').onclick=()=>$('guide').showModal();
@@ -1102,6 +1172,7 @@ $('close').onclick=()=>$('guide').close();
 <script src="/pdm.js"></script>
 <script src="/duet.js"></script>
 <script src="/inspection.js"></script>
+<script src="/preferences.js"></script>
 <script>convert(null);</script>
 </body>
 </html>

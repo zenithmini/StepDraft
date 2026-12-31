@@ -70,7 +70,8 @@ class Layout:
                 cross = (x, y)[j]+anchor[j]*self.scale
                 if len(anchor) == 3:
                     # Retain the hole centre as the native measurement point.
-                    offset = self.sheet.center_reaches[anchor[2]]
+                    offset = (0 if self.sheet.preferences.get("center") == "center"
+                              else self.sheet.center_reaches[anchor[2]])
             elif c["view"] == "top" and self.sheet.round_corners and (
                     v == 0 or abs(v*self.scale-(w, h)[i]) < 1e-5):
                 # The outer edge ends at the fillet tangent, before the virtual corner.
@@ -112,13 +113,24 @@ class Layout:
         if location:
             tail = 2*self.pen.dimasz
             line = rectangle(i, a-tail, b+tail, base-.4, base+.4)
+        # An identical witness is drawn only once. It already cleared the
+        # surrounding labels and the short-text test covers its own value.
+        shared = set()
+        if self.sheet.preferences.get("align") and not location:
+            shared = set(extensions).intersection(self.lines)
         clear = (not short and all(r[0] >= 11 and r[2] <= 301 and r[1] >= 39 and r[3] <= 286
                  and not any(intersects(r, obstacle) for obstacle in self.blocked+self.labels)
                  for r in [line, bounds]) and
-                 not any(intersects(r, bounds) for r in self.lines) and
-                 not any(intersects(r, label) for r in extensions for label in self.labels))
+                 not any(intersects(r, bounds) for r in self.lines if r not in shared) and
+                 not any(intersects(r, label) for r in extensions if r not in shared for label in self.labels))
         return dict(points=points, location=location, base=(a, base) if not i else (base, a), bounds=bounds,
                     lines=[line, *extensions], offsets=offsets, clear=clear, short=short, side=side, gap=gap)
+
+    def adjacent(self, c, side):
+        for other, entry, _, _ in self.placed:
+            if (other["view"] == c["view"] and entry["side"] == side and
+                    (other["b"] == c["a"] or c["b"] == other["a"])):
+                yield entry["gap"]
 
     def place(self, c, prediction, pattern, default_side, default_gap):
         i = c["i"]
@@ -134,7 +146,12 @@ class Layout:
             entry.update(reason="避免封閉尺寸鏈")
             return
         side = prediction["side"] or default_side
-        gap = min(24, max(9, prediction["gap"] or default_gap))
+        # Keep approved per-feature positions. New neighbours can join a
+        # learned baseline, but only when the usual clearance tests pass.
+        preferred = 10 if self.sheet.preferences.get("compact") else default_gap
+        if self.sheet.preferences.get("align"):
+            preferred = next(self.adjacent(c, side), preferred)
+        gap = min(24, max(9, prediction["gap"] or preferred))
         options = []
         for s in dict.fromkeys((side, *SIDES[i])):
             for g in dict.fromkeys((gap, default_gap, 10, 18, 22, 26, 30)):
@@ -219,8 +236,11 @@ class Layout:
                     baselines.append(p["lines"][0])
                     graph[c["a"]].add(c["b"])
                     graph[c["b"]].add(c["a"])
-                    entry.update(reason="重畫補標", placed=True, side="top", gap=gap, moved=True, clear=True)
-                    self.data.setdefault("recovered_dimensions", []).append(entry["label"])
+                    automatic = self.sheet.preferences.get("pockets")
+                    entry.update(reason="依批註補標" if automatic else "重畫補標",
+                                 placed=True, side="top", gap=gap, moved=True, clear=True)
+                    if not automatic:
+                        self.data.setdefault("recovered_dimensions", []).append(entry["label"])
                     break
                 if entry["placed"]:
                     break
@@ -257,7 +277,16 @@ class Layout:
         for c, prediction in sorted(optional, key=lambda cp: -int(bool(cp[1]["votes"]))):
             self.place(c, prediction, "(<>)", "right" if c["i"] else "bottom", 13)
         layout_choices.render(self)
-        if self.data.pop("_recover_pockets", False) and self.retry_pockets:
+        prefs = self.sheet.preferences
+        if (self.data.pop("_recover_pockets", False) or prefs.get("pockets")) and self.retry_pockets:
             self.recover_pockets()
+        if prefs.get("compact"):
+            self.sheet.preference_checks["compact"] = all(
+                r["gap"] <= 10 and r["clear"] for r in self.log if r["placed"])
+        if prefs.get("align"):
+            pairs = [gap == entry["gap"] for c, entry, _, _ in self.placed
+                     for gap in self.adjacent(c, entry["side"])]
+            if pairs:
+                self.sheet.preference_checks["align"] = all(pairs)
         if any(not r["placed"] and "空間不足" in r["reason"] for r in self.log):
             self.data["warnings"].append("部分尺寸無足夠空間，請核對標註決策與原始模型。")

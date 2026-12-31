@@ -10,6 +10,7 @@ from threading import Lock
 
 from accounts import Accounts
 from duet import Dialogue
+import preferences
 from inspection import Inspections
 import cli_review
 import openbot_mcp
@@ -205,7 +206,11 @@ class Review:
                 if sessions[key][0] <= now:
                     del sessions[key]
             if action == "preview":
-                flow = Dialogue(data)
+                profile = preferences.active()
+                data = dict(data)
+                if data.pop("version", preferences.version(profile)) != preferences.version(profile):
+                    raise ValueError(preferences.STALE)
+                flow = Dialogue(data, profile)
                 while len(sessions) >= 8:
                     del sessions[next(iter(sessions))]
                 key, ticket = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
@@ -223,6 +228,9 @@ class Review:
                     or data.get("ticket") != session[1]):
                 raise ValueError("授權已使用或失效，請重新核對。")
             flow = session[2]
+            if flow.version != preferences.version(preferences.active()):
+                del sessions[key]
+                raise ValueError(preferences.STALE)
             fields = {"id", "ticket"}
             if not flow.step:
                 fields.add("confirmed")
@@ -245,6 +253,9 @@ class Review:
             with self._guard:
                 if key not in sessions or monotonic() >= sessions[key][0]:
                     raise ValueError("協作已停止或授權已失效。")
+                if flow.version != preferences.version(preferences.active()):
+                    del sessions[key]
+                    raise ValueError(preferences.STALE)
                 result = flow.receive(reply)
                 if result["done"]:
                     del sessions[key]
